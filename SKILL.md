@@ -3,7 +3,7 @@ slug: ct-adam
 displayName: Clinical Trial ADaM Builder / 临床试验Adam专家
 name: ct-adam
 cn_name: 临床试验Adam专家
-version: 0.4.3
+version: 0.4.4
 required_commands: [python]
 summary: 将合规 SDTM 推导为分析就绪的 ADaM 数据集（ADSL/BDS/OCCDS/ADTTE），含基线、变化、分析标志等推导变量，全链路可追溯；本地执行，保密数据不出域。
 license: MIT
@@ -205,7 +205,7 @@ python scripts/metadata_lineage.py --upstream "ADLB.CHG" --out out/upstream_chg.
 - `tests/test_spec_drive.py`：规格驱动（G/H）回归 —— YAML 子集解析器、JSON/YAML 规格加载与校验、`derive_from_spec` 端到端（变量集裁剪、colmap 合并、PARAMCD 白名单、按规格字段投影）。
 - 运行：`C:\Tools\anaconda3\python.exe -m unittest discover -s tests`（34 用例：19 引擎 + 15 规格驱动）
 - 也可消费 `ct-synthdata` 生成的合成 ADaM 作回归基线。
-- **三层自检评测基准**（v0.4.3 蓝本，`references/sdtm_to_adam_validation_bench.md`）：L1 程序可执行 → L2 结构匹配 spec（对齐 GxP-Agent/CDISC-Bench 评测分层）→ L3 数据值正确（`rule_contract.py` 独立契约比对，对齐 PharmaSUG 2026 AI-201 独立 QC 模式）；L2/L3 门控落地列为待办（见 §11）。
+- **五级自检评测基准**（v0.4.4 原文深读升级，`references/sdtm_to_adam_validation_bench.md`）：L1 Routing → L2 Code Quality → L3 Execution → L4 Structural Match（Struct% 公式，对齐 GxP-Agent/CDISC-Bench）→ L5 Value Match（锚点值 spot-check + 浮点容差经验；`rule_contract.py` 独立契约比对，对齐 AI-201 独立 QC 模式）；另含 DAG 七类节点提示模板 + schema introspection（+42.9pp 消融证据）+ 反幻觉硬指令 + 条件重试，与 QC Trace Tree 歧义前置模式（歧义清单联动 ct-statrev）；L2/L4/L5 门控落地列为待办（见 §11）。
 
 ## 7. 上下游与协作
 
@@ -233,7 +233,7 @@ python scripts/metadata_lineage.py --upstream "ADLB.CHG" --out out/upstream_chg.
 - `references/table1-methodology.md` — 基线特征表
 - `references/baseline-extraction.md` — 基线特征提取规则
 - `references/outcome-extraction.md` — 临床终点提取
-- `references/sdtm_to_adam_validation_bench.md` — SDTM→ADaM 三层自检评测基准（v0.4.3 新增：GxP-Agent/CDISC-Bench 分层 + AI-201 独立 QC 比对模式）
+- `references/sdtm_to_adam_validation_bench.md` — SDTM→ADaM 五级自检评测基准（v0.4.4 原文深读升级：CDISC-Bench 五级评测 + 12 条 ADaM-IG 断言三分类 + DAG 七类节点提示 + QC Trace Tree 歧义前置）
 
 ## 11. 升级轨道与遗留缺口
 

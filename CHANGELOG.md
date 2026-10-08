@@ -1,5 +1,15 @@
 # CHANGELOG · ct-adam
 
+## [0.4.4] — 2026-10-08 · 一手原文深读升级：三层自检 → 五级评测 + DAG 节点型提示 + QC Trace Tree（/ct-update 文献驱动落地）
+
+- `references/sdtm_to_adam_validation_bench.md` 重写升级（情报源公众号二手 → arXiv/PharmaSUG 一手原文）：
+  - 三层断言 → **五级评测**（L1 Routing / L2 Code Quality / L3 Execution / L4 Structural Match 含 Struct% 公式 / L5 Value Match），补 L5 锚点值 spot-check 与浮点容差经验（失败分布：舍入类 + 复杂条件类）；
+  - 补 **12 条 ADaM-IG 派生断言**三分类（记录级/变量级/业务规则级）；
+  - 新增 **DAG 七类节点提示模板**（INGEST/MERGE/DERIVE/DERIVE_DATE/VALIDATE/METADATA/EXPORT）+ schema introspection（+42.9pp 消融证据）+ 反幻觉硬指令（+10.2pp）+ 条件重试 ≤2（traceback 拼回、部分工件保留可续跑）；
+  - 新增 **QC Trace Tree 模式**（138 节点/11 歧义前置标记实践）——歧义清单导出联动 ct-statrev spec 澄清项；
+  - 新增 §5 指向 ct-base 的 CDISCPilot01 黄金回归夹具。
+- 纯参考文档变更，引擎代码零改动。
+
 ## [0.4.3] — 2026-10-08 · SDTM→ADaM 三层自检评测蓝本（公众号情报周报落地）
 
 - 新增 `references/sdtm_to_adam_validation_bench.md`：三层断言模型（L1 程序可执行 / L2 结构匹配 spec / L3 数据值正确，源自 GxP-Agent/CDISC-Bench, arXiv:2608.16890）+ 独立 QC 程序比对模式（PharmaSUG 2026 AI-201：按规格与源数据生成独立检查程序与生产结果比对，5 域 13 断言基线）。
