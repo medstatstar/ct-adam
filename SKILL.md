@@ -3,7 +3,7 @@ slug: ct-adam
 displayName: Clinical Trial ADaM Builder / 临床试验Adam专家
 name: ct-adam
 cn_name: 临床试验Adam专家
-version: 0.4.2
+version: 0.4.3
 required_commands: [python]
 summary: 将合规 SDTM 推导为分析就绪的 ADaM 数据集（ADSL/BDS/OCCDS/ADTTE），含基线、变化、分析标志等推导变量，全链路可追溯；本地执行，保密数据不出域。
 license: MIT
@@ -205,6 +205,7 @@ python scripts/metadata_lineage.py --upstream "ADLB.CHG" --out out/upstream_chg.
 - `tests/test_spec_drive.py`：规格驱动（G/H）回归 —— YAML 子集解析器、JSON/YAML 规格加载与校验、`derive_from_spec` 端到端（变量集裁剪、colmap 合并、PARAMCD 白名单、按规格字段投影）。
 - 运行：`C:\Tools\anaconda3\python.exe -m unittest discover -s tests`（34 用例：19 引擎 + 15 规格驱动）
 - 也可消费 `ct-synthdata` 生成的合成 ADaM 作回归基线。
+- **三层自检评测基准**（v0.4.3 蓝本，`references/sdtm_to_adam_validation_bench.md`）：L1 程序可执行 → L2 结构匹配 spec（对齐 GxP-Agent/CDISC-Bench 评测分层）→ L3 数据值正确（`rule_contract.py` 独立契约比对，对齐 PharmaSUG 2026 AI-201 独立 QC 模式）；L2/L3 门控落地列为待办（见 §11）。
 
 ## 7. 上下游与协作
 
@@ -232,6 +233,7 @@ python scripts/metadata_lineage.py --upstream "ADLB.CHG" --out out/upstream_chg.
 - `references/table1-methodology.md` — 基线特征表
 - `references/baseline-extraction.md` — 基线特征提取规则
 - `references/outcome-extraction.md` — 临床终点提取
+- `references/sdtm_to_adam_validation_bench.md` — SDTM→ADaM 三层自检评测基准（v0.4.3 新增：GxP-Agent/CDISC-Bench 分层 + AI-201 独立 QC 比对模式）
 
 ## 11. 升级轨道与遗留缺口
 
@@ -242,5 +244,6 @@ python scripts/metadata_lineage.py --upstream "ADLB.CHG" --out out/upstream_chg.
 - **U4 并入主引擎**：`scripts/adtte_derive.py` 已提供 ADTTE 独立派生（事件编码命中 → EVENT=1，否则按最后可用日期审查），但尚未并入 `adam_build.py` 主引擎（`--datasets ADTTE` 仍打印 `[跳过]`）。
 - **U6 Define-XML 可追溯元数据导出**：XPT 导出已落地（`xport_export.py`，SAS Transport v5/v8），Define-XML v2.1 元数据（`def:Subclass` 区分 BDS/OCCDS）尚未导出。
 - **U5 TRACE/DERIVATION 元数据变量**：当前仅有 `SRCDOM`/`SRCSEQ` 溯源列 + 规格驱动输出的 `TRACE` 列；ADaMIG 要求的完整 traceability 变量待补齐。
+- **L2/L3 自检门控落地**（v0.4.3 蓝本，见 `references/sdtm_to_adam_validation_bench.md`）：L2 结构匹配 spec 门控（`--validate-structure`）与 L3 断言集按域配齐（对标 AI-201 5 域 13 断言基线）待实现。
 
-**版本**：v0.4.2 ｜ **更新**：2026-10-08 ｜ **License**：MIT ｜ **档位**：C（本地·不出域）
+**版本**：v0.4.3 ｜ **更新**：2026-10-08 ｜ **License**：MIT ｜ **档位**：C（本地·不出域）

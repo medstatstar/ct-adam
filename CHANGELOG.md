@@ -1,5 +1,11 @@
 # CHANGELOG · ct-adam
 
+## [0.4.3] — 2026-10-08 · SDTM→ADaM 三层自检评测蓝本（公众号情报周报落地）
+
+- 新增 `references/sdtm_to_adam_validation_bench.md`：三层断言模型（L1 程序可执行 / L2 结构匹配 spec / L3 数据值正确，源自 GxP-Agent/CDISC-Bench, arXiv:2608.16890）+ 独立 QC 程序比对模式（PharmaSUG 2026 AI-201：按规格与源数据生成独立检查程序与生产结果比对，5 域 13 断言基线）。
+- SKILL.md：§6 测试与验证补三层自检条目；§10 方法论参考列表登记新文档；§11 新增「L2/L3 自检门控落地」待办（`--validate-structure` 门控与断言集按域配齐）。
+- 纯增量参考文档，引擎代码零改动；回归 34 用例全通过。
+
 ## 归档记录 (2026-10-08 · 架构整理)
 
 - 根目录规划草稿 `AI_ADAM_GENERATION_DRAFT.md`（DRAFT 状态、未立项，88 行）归档至 `_archive/`——属立项前参考材料，不属技能运行资产；立项时从 `_archive/` 取用。
