@@ -1,0 +1,943 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+adam_build.py -- ct-adam 本地 ADaM 推导引擎（C 档·本地·不出域）
+
+真实实现（v0.2.0）：
+  默认用确定性 Python 引擎推导标准 ADSL 变量（筛选/随机/完成/分析集划分/
+  基线/时间线），零外部依赖、可复现、可测。
+  可选 admiral R 引擎见 scripts/templates/adam_basic.R（需安装 admiral，
+  提供更规范的 derive_* 工厂方法）。
+
+v0.3.0 新增：
+  build_bds() —— 事件级分析数据集的确定性 Python 推导（U3 落地）：
+  OCCDS 的 ADAE + BDS 的 ADLB / ADVS，派生 PARAM / PARAMCD / AVAL / AVISIT /
+  ABLFL / BASE / CHG / PCHG / ADY / TRTEMFL 等 ADaMIG v1.1 核心变量，
+  直接供 ct-tlf / ct-analysis 消费。同样零外部依赖、可复现、可测。
+
+所有文件路径经白名单校验，杜绝注入 / RCE。
+"""
+import os
+import sys
+import csv
+import argparse
+import datetime
+import re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+# 精简安全基元（与 ct-base r_libs._SAFE_PATH_RE 同源，避免硬依赖）
+_SAFE_PATH_RE = re.compile(r'^[A-Za-z0-9_./:\\\-]+$')
+
+R_PKGS = ["admiral", "metacore", "metatools", "xportr", "haven"]
+
+# ADSL 标准输出字段（ADaMIG v1.1 核心变量）
+ADSL_FIELDS = [
+    'USUBJID', 'SUBJID', 'SITEID', 'ARM', 'ARMCD',
+    'AGE', 'AGEGR1', 'SEX', 'RACE', 'ETHNIC',
+    'TRT01P', 'TRT01A', 'RANDDT', 'TRTSDT', 'TRTEDT',
+    'SAFFL', 'RANDFL', 'COMPFL', 'ITTFL', 'FASFL', 'PPSFL',
+    'TRACE',
+]
+
+# ---------------------------------------------------------------------------
+# OCCDS / BDS 标准输出字段（ADaMIG v1.1 §4 OCCDS、§3 BDS 核心变量）
+# ---------------------------------------------------------------------------
+# ADAE = OCCDS（事件发生记录，非参数化重复测量）。
+# ⚠️ 官方核实：PARAM / PARAMCD / AVAL 在 ADaMIG v1.1 中属 BDS 变量类，OCCDS 并不
+#    强制。此处按「AE 发生数」把每条事件参数化（PARAMCD=AEOCCUR、AVAL=1），是为让
+#    下游 ct-tlf / ct-analysis 用同一套 PARAM/AVAL 接口统一计数；若申报包要求严格
+#    OCCDS 结构，请对照 ADaMIG v1.1 §4 与 Define-XML v2.1 def:Subclass 核实后裁剪。
+ADAE_FIELDS = [
+    'STUDYID', 'USUBJID', 'TRTA', 'TRTP', 'SAFFL',
+    'PARAM', 'PARAMCD', 'AVAL', 'AVALC',
+    'AETERM', 'AEDECOD', 'AEBODSYS',
+    'AESEV', 'ASEV', 'ASEVN', 'AESER', 'AEREL', 'AEACN',
+    # AESTDTC / AEENDTC 为 SDTM 源值原样保留（ADaMIG 可追溯性要求：分析用 ASTDT/AENDT
+    # 与其来源并存，便于审阅方回溯）；ASTDT/AENDT 为解析后的分析日期。
+    'AESTDTC', 'AEENDTC', 'ASTDT', 'AENDT', 'ADY', 'TRTEMFL',
+    'AOCCFL', 'AOCCSFL', 'AOCCPFL', 'ANL01FL',
+    'SRCDOM', 'SRCSEQ', 'TRACE',
+]
+
+# ADLB / ADVS = BDS（Basic Data Structure，参数化重复测量）。
+_BDS_FIELDS = [
+    'STUDYID', 'USUBJID', 'TRTA', 'TRTP', 'SAFFL',
+    'PARAM', 'PARAMCD', 'PARAMN', 'AVAL', 'AVALC',
+    'AVISIT', 'AVISITN', 'ADT', 'ADY',
+    'ABLFL', 'BASE', 'BASEC', 'BASETYPE', 'CHG', 'PCHG',
+    'ANRIND', 'ANL01FL', 'SRCDOM', 'SRCSEQ', 'TRACE',
+]
+ADLB_FIELDS = list(_BDS_FIELDS)
+ADVS_FIELDS = list(_BDS_FIELDS)
+
+# ---------------------------------------------------------------------------
+# ADTTE 时间-事件数据集输出字段（ADaMIG v1.1 §6）
+# ---------------------------------------------------------------------------
+ADTTE_FIELDS = [
+    'STUDYID', 'USUBJID', 'TRTA', 'TRTP', 'SAFFL',
+    'PARAM', 'PARAMCD', 'START', 'STOP', 'TTE',
+    'CNSR', 'EVNT', 'CNSDT', 'EVNTDT',
+    'SRCDOM', 'SRCSEQ', 'TRACE',
+]
+
+BDS_DATASETS = ('ADAE', 'ADLB', 'ADVS')
+DATASET_FIELDS = {
+    'ADSL': ADSL_FIELDS, 'ADAE': ADAE_FIELDS,
+    'ADLB': ADLB_FIELDS, 'ADVS': ADVS_FIELDS, 'ADTTE': ADTTE_FIELDS,
+}
+
+ADTTE_PARAMS = (
+    ('OST', 'Overall Survival'),
+    ('PFS', 'Progression-Free Survival'),
+    ('DFS', 'Disease-Free Survival'),
+)
+
+# 死亡事件关键词（用于从 AE 中识别死亡事件）
+_DEATH_TERMS = ('DEATH', 'DEAD', 'DIED', 'FATAL', 'EXITUS')
+
+# ADaMIG v1.1 §4：ASEVN 为 AESEV 的分析用数值化（供严重程度排序 / 取最重事件）。
+_ASEV_N = {'MILD': 1, 'MODERATE': 2, 'SEVERE': 3}
+
+# 源域列别名（大小写不敏感）。首项为 SDTM 变量名自身，故 ct-sdtm 产物可直接透传；
+# 兼容 SDTMIG 的 --DTC 与 ct-sdtm 现用的 --STDAT 两种日期命名。
+AE_COLMAP = {
+    'USUBJID': ['usubjid', 'subjid'],
+    'STUDYID': ['studyid', 'study'],
+    'AETERM': ['aeterm', 'term', 'event'],
+    'AEDECOD': ['aedecod', 'decod', 'pt', 'aellt', 'llt'],
+    'AEBODSYS': ['aebodsys', 'bodsys', 'soc', 'aecat'],
+    'AESEV': ['aesev', 'severity', 'sev'],
+    'AESER': ['aeser', 'serious'],
+    'AEREL': ['aerel', 'related', 'relation', 'causality'],
+    'AEACN': ['aeacn', 'action'],
+    'ASTDT': ['astdt', 'aestdtc', 'aestdat', 'ae_start', 'startdt', 'onset'],
+    'AENDT': ['aendt', 'aeendtc', 'aeendat', 'ae_end', 'enddt'],
+    'SEQ': ['aeseq', 'seq'],
+}
+LB_COLMAP = {
+    'USUBJID': ['usubjid', 'subjid'],
+    'STUDYID': ['studyid', 'study'],
+    'TEST': ['lbtest', 'test', 'analyte'],
+    'TESTCD': ['lbtestcd', 'testcd'],
+    'ORRES': ['lborres', 'result', 'value'],
+    'STRESN': ['lbstresn', 'stresn'],
+    'STRESC': ['lbstresc', 'stresc'],
+    'UNIT': ['lbstresu', 'lborresu', 'unit'],
+    'DTC': ['lbdtc', 'lbstdat', 'lb_date', 'collectdt', 'drawdt', 'dtc'],
+    'BLFL': ['lblobxfl', 'lbblfl', 'baseline_fl'],
+    'NRIND': ['lbnrind', 'nrind'],
+    'VISIT': ['avisit', 'visit'],
+    'VISITNUM': ['avisitn', 'visitnum'],
+    'SEQ': ['lbseq', 'seq'],
+}
+VS_COLMAP = {
+    'USUBJID': ['usubjid', 'subjid'],
+    'STUDYID': ['studyid', 'study'],
+    'TEST': ['vstest', 'test', 'vital'],
+    'TESTCD': ['vstestcd', 'testcd'],
+    'ORRES': ['vsorres', 'result', 'value'],
+    'STRESN': ['vsstresn', 'stresn'],
+    'STRESC': ['vsstresc', 'stresc'],
+    'UNIT': ['vsstresu', 'vsunit', 'unit'],
+    'DTC': ['vsdtc', 'vsstdat', 'vs_date', 'measure_dt', 'dtc'],
+    'BLFL': ['vsblfl', 'baseline_fl'],
+    'NRIND': ['vsnrind', 'nrind'],
+    'VISIT': ['avisit', 'visit'],
+    'VISITNUM': ['avisitn', 'visitnum'],
+    'SEQ': ['vsseq', 'seq'],
+}
+
+# ADRS（肿瘤反应）源域列别名（RS/TR 域）
+RS_COLMAP = {
+    'USUBJID': ['usubjid', 'subjid'],
+    'STUDYID': ['studyid', 'study'],
+    'TEST': ['rstest', 'trtest', 'test', 'response'],
+    'TESTCD': ['rstestcd', 'trtestcd', 'testcd'],
+    'ORRES': ['rsorres', 'trorres', 'result', 'value'],
+    'STRESN': ['rsstresn', 'trstresn', 'stresn'],
+    'STRESC': ['rsstresc', 'trstresc', 'stresc', 'rsdecod', 'trdecod'],
+    'DTC': ['rsdtc', 'trdtc', 'rsstdat', 'tr_date', 'eval_dt'],
+    'VISIT': ['avisit', 'visit'],
+    'VISITNUM': ['avisitn', 'visitnum'],
+    'SEQ': ['rsseq', 'trseq', 'seq'],
+}
+
+# ADRS 标准输出字段（肿瘤反应 BDS）
+ADRS_FIELDS = list(_BDS_FIELDS)
+
+
+def _check_path(p, label):
+    if not _SAFE_PATH_RE.match(p):
+        sys.exit(f"[拒绝] {label} 路径含非法字符：{p}")
+    return p
+
+
+def _read_csv(path):
+    with open(path, newline='', encoding='utf-8-sig') as f:
+        return list(csv.DictReader(f))
+
+
+def _write_csv(path, rows, fieldnames):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, 'w', newline='', encoding='utf-8') as f:
+        w = csv.DictWriter(f, fieldnames=fieldnames)
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+
+
+def _is_blank(v):
+    return v is None or str(v).strip() == '' or str(v).strip().upper() in ('NA', 'N/A', 'NULL', 'NAN')
+
+
+def _is_number(v):
+    """与 ct-sdtm sdtm_build._is_number 同源，避免跨技能硬依赖。"""
+    try:
+        float(str(v).strip())
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def _num(v):
+    """转为 float；非数值 / 空白返回 None（ADaM 缺失以 None 表达，写出为空串）。"""
+    if _is_blank(v) or not _is_number(v):
+        return None
+    return float(str(v).strip())
+
+
+def _round(v, nd=6):
+    """收敛二进制浮点噪声（如 0.1+0.2）。None 透传。"""
+    return None if v is None else round(v, nd)
+
+
+def _out(v):
+    """数值/None → CSV 友好值：None 写空串，其余原样（DictWriter 自行 str 化）。"""
+    return '' if v is None else v
+
+
+def _resolve(row, colmap):
+    """将源域行按列别名映射解析为 {规范名: value}。
+
+    与 ct-sdtm sdtm_build._resolve 同源：大小写不敏感、跳过空白值、命中首个别名即止。
+    """
+    low = {k.lower(): v for k, v in row.items()}
+    out = {}
+    for var, aliases in colmap.items():
+        for a in aliases:
+            key = a.lower()
+            if key in low and not _is_blank(low[key]):
+                out[var] = low[key]
+                break
+    return out
+
+
+def _derive_paramcd(param):
+    """ADaMIG v1.1：PARAMCD 须唯一、≤8 字符字母数字（与 SDTM --TESTCD 同构）。"""
+    t = re.sub(r'[^A-Za-z0-9]', '', (param or '').strip().upper())
+    return t[:8]
+
+
+_DATE_RE = re.compile(r'^(\d{4})[-/]?(\d{2})[-/]?(\d{2})')
+
+
+def _parse_date(v):
+    """解析 ISO 8601 日期（YYYY-MM-DD / YYYY/MM/DD / YYYYMMDD，含带时间部分）。
+
+    ⚠️ 官方核实：部分日期（仅年 / 年月）一律返回 None —— ADaMIG 要求日期填补
+    （imputation）必须有 SAP 明文规则，本引擎拒绝隐式填补，宁缺勿造。
+    """
+    if _is_blank(v):
+        return None
+    m = _DATE_RE.match(str(v).strip())
+    if not m:
+        return None
+    try:
+        return datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def _fmt_date(d):
+    return d.isoformat() if d else ''
+
+
+def _ady(adt, trtsdt):
+    """ADaMIG v1.1：相对研究日 ADY，以首次给药日为第 1 天，无第 0 天。
+
+    ADT >= TRTSDT → (ADT - TRTSDT) + 1；ADT < TRTSDT → (ADT - TRTSDT)。
+    任一日期缺失返回 None。
+    """
+    if adt is None or trtsdt is None:
+        return None
+    delta = (adt - trtsdt).days
+    return delta + 1 if delta >= 0 else delta
+
+
+def _ord_key(adt, seq):
+    """记录时序排序键：有日期者在前按日期，缺日期者殿后按 --SEQ（确定性、可复现）。"""
+    if adt is None:
+        return (1, 0, seq)
+    return (0, adt.toordinal(), seq)
+
+
+def _age_bucket(age):
+    """ADaMIG v1.1 推荐年龄分组：<18 / 18-64 / 65-74 / >=75。"""
+    try:
+        a = int(float(age))
+    except (TypeError, ValueError):
+        return ''
+    if a < 18:
+        return '<18'
+    if a < 65:
+        return '18-64'
+    if a < 75:
+        return '65-74'
+    return '>=75'
+
+
+def build_adsl(dm_rows, ex_rows=None, ae_rows=None):
+    """从 SDTM DM/EX/AE 推导标准 ADSL（受试者水平分析数据集）。
+
+    推导规则（对照 admiral::derive_vars_* 家族语义）：
+      - SAFFL   : 安全人群 = 接受过研究的受试者（EX 有给药记录）→ 'Y'/'N'
+      - RANDFL  : 随机化标志 = RANDDT 非空 → 'Y'/'N'
+      - COMPFL  : 完成标志 = TRTEDT 非空（近似"完成治疗"）→ 'Y'/'N'
+      - ITTFL   : 意向治疗人群 = SAFFL（ITT 通常以安全人群为基）
+      - FASFL   : 全分析集 = SAFFL（FAS 通常等同安全人群）
+      - PPSFL   : 符合方案集 = COMPFL=='Y' & SAFFL=='Y'
+      - TRT01P/A: 计划/实际治疗组，优先取 EX，回退 DM.ARM
+      - AGEGR1  : 年龄分组（见 _age_bucket）
+      - 时间线  : RANDDT / TRTSDT / TRTEDT 透传（优先 DM，EX 回退）
+    """
+    ex_subj = {r.get('USUBJID'): r for r in (ex_rows or [])}
+
+    rows = []
+    for d in dm_rows:
+        uid = d.get('USUBJID', '')
+        ex = ex_subj.get(uid, {})
+
+        saffl = 'Y' if uid in ex_subj else 'N'
+        randdt = d.get('RANDDT', '')
+        randfl = 'Y' if not _is_blank(randdt) else 'N'
+        trtedt = d.get('TRTEDT', ex.get('TRTEDT', ''))
+        compfl = 'Y' if not _is_blank(trtedt) else 'N'
+        ittfl = saffl
+        fasfl = saffl
+        ppsfl = 'Y' if (compfl == 'Y' and saffl == 'Y') else 'N'
+
+        trt01p = ex.get('TRT01P', d.get('ARM', ''))
+        trt01a = ex.get('TRT01A', d.get('ARM', ''))
+
+        age = d.get('AGE', '')
+        row = {
+            'USUBJID': uid,
+            'SUBJID': d.get('SUBJID', ''),
+            'SITEID': d.get('SITEID', ''),
+            'ARM': d.get('ARM', ''),
+            'ARMCD': d.get('ARMCD', ''),
+            'AGE': age,
+            'AGEGR1': _age_bucket(age),
+            'SEX': d.get('SEX', ''),
+            'RACE': d.get('RACE', ''),
+            'ETHNIC': d.get('ETHNIC', ''),
+            'TRT01P': trt01p,
+            'TRT01A': trt01a,
+            'RANDDT': randdt,
+            'TRTSDT': d.get('TRTSDT', ex.get('TRTSDT', '')),
+            'TRTEDT': trtedt,
+            'SAFFL': saffl,
+            'RANDFL': randfl,
+            'COMPFL': compfl,
+            'ITTFL': ittfl,
+            'FASFL': fasfl,
+            'PPSFL': ppsfl,
+            'TRACE': derive_trace(['SAFFL', 'RANDFL', 'COMPFL', 'ITTFL', 'FASFL', 'PPSFL'],
+                                  'ADSL.001', 'ADSL population flags derivation'),
+        }
+        rows.append(row)
+    return rows, ADSL_FIELDS
+
+
+# ===========================================================================
+# U3 —— BDS / OCCDS 事件级分析数据集（ADaMIG v1.1 §3 / §4）
+#
+# §17.4 Thin/Thick 分层：以下为「厚」领域规则层（纯函数、无 I/O、可单测）；
+# 读写仍走上方「薄」I/O 基元（_read_csv / _write_csv）。
+# 基线判定规则的规范来源：references/baseline-extraction.md PART A §1–§4。
+# ===========================================================================
+def _adsl_index(adsl_rows):
+    """ADSL → {USUBJID: {trtsdt, trta, trtp, saffl}}，供事件级数据集回挂受试者属性。"""
+    idx = {}
+    for r in (adsl_rows or []):
+        uid = (r.get('USUBJID') or '').strip()
+        if not uid:
+            continue
+        idx[uid] = {
+            'trtsdt': _parse_date(r.get('TRTSDT', '')),
+            'trta': r.get('TRT01A', '') or r.get('ARM', ''),
+            'trtp': r.get('TRT01P', '') or r.get('ARM', ''),
+            'saffl': r.get('SAFFL', ''),
+        }
+    return idx
+
+
+def _subj_attrs(adsl_idx, uid):
+    return adsl_idx.get(uid, {'trtsdt': None, 'trta': '', 'trtp': '', 'saffl': ''})
+
+
+def build_adae(ae_rows, adsl_idx):
+    """SDTM AE → ADAE（OCCDS，ADaMIG v1.1 §4）。
+
+    派生规则：
+      - ASTDT/AENDT : 分析用起止日期（源 AESTDTC/AESTDAT，不做隐式日期填补）
+      - ADY         : 相对研究日（见 _ady，无第 0 天）
+      - TRTEMFL     : 治疗期发生事件 = ASTDT >= TRTSDT → 'Y'/'N'；
+                      ⚠️ 官方核实：本引擎用「起始日不早于首次给药日」的最常用定义，
+                      未纳入「末次给药 + X 天随访窗」上限，该窗口须由 SAP 规定。
+                      任一日期缺失时留空（不猜测），下游须按 SAP 处理缺失。
+      - ASEV/ASEVN  : 分析用严重程度及其数值化（MILD/MODERATE/SEVERE → 1/2/3）
+      - AOCCFL      : 受试者内首次发生标志
+      - AOCCSFL     : 受试者 × SOC(AEBODSYS) 内首次发生标志
+      - AOCCPFL     : 受试者 × PT(AEDECOD) 内首次发生标志
+      - PARAM/PARAMCD/AVAL : 见 ADAE_FIELDS 处的「⚠️ 官方核实」说明（发生数参数化）
+      - ANL01FL     : 主分析记录标志 = 治疗期发生事件（TRTEMFL=='Y'）
+    """
+    recs = []
+    for i, r in enumerate(ae_rows or [], start=1):
+        src = _resolve(r, AE_COLMAP)
+        uid = (src.get('USUBJID', '') or '').strip()
+        att = _subj_attrs(adsl_idx, uid)
+        astdt = _parse_date(src.get('ASTDT', ''))
+        aendt = _parse_date(src.get('AENDT', ''))
+        aesev = (src.get('AESEV', '') or '').strip().upper()
+        # AEDECOD 优先取已编码 PT；ct-sdtm 产物无 MedDRA 编码时回退 AELLT / AETERM。
+        # ⚠️ 官方核实：MedDRA 编码（PT/SOC）须由医学编码流程产出，本引擎不做自动编码。
+        aeterm = (src.get('AETERM', '') or '').strip()
+        aedecod = (src.get('AEDECOD', '') or '').strip() or aeterm
+        aebodsys = (src.get('AEBODSYS', '') or '').strip()
+        seq = int(src.get('SEQ')) if _is_number(src.get('SEQ')) else i
+
+        trtsdt = att['trtsdt']
+        if astdt is None or trtsdt is None:
+            trtemfl = ''
+        else:
+            trtemfl = 'Y' if astdt >= trtsdt else 'N'
+
+        recs.append({
+            'STUDYID': (src.get('STUDYID', '') or '').strip(),
+            'USUBJID': uid,
+            'TRTA': att['trta'],
+            'TRTP': att['trtp'],
+            'SAFFL': att['saffl'],
+            'PARAM': 'Adverse Event Occurrence',
+            'PARAMCD': 'AEOCCUR',
+            'AVAL': 1,
+            'AVALC': aedecod,
+            'AETERM': aeterm,
+            'AEDECOD': aedecod,
+            'AEBODSYS': aebodsys,
+            'AESEV': aesev,
+            'ASEV': aesev,
+            'ASEVN': _out(_ASEV_N.get(aesev)),
+            'AESER': (src.get('AESER', '') or '').strip().upper(),
+            'AEREL': (src.get('AEREL', '') or '').strip(),
+            'AEACN': (src.get('AEACN', '') or '').strip(),
+            'AESTDTC': (src.get('ASTDT', '') or '').strip(),
+            'AEENDTC': (src.get('AENDT', '') or '').strip(),
+            'ASTDT': _fmt_date(astdt),
+            'AENDT': _fmt_date(aendt),
+            'ADY': _out(_ady(astdt, trtsdt)),
+            'TRTEMFL': trtemfl,
+            'AOCCFL': '',
+            'AOCCSFL': '',
+            'AOCCPFL': '',
+            'ANL01FL': 'Y' if trtemfl == 'Y' else '',
+            'SRCDOM': 'AE',
+            'SRCSEQ': seq,
+            'TRACE': derive_trace(
+                ['AETERM', 'AEDECOD', 'ASTDT', 'AENDT', 'TRTEMFL'],
+                'ADAE.001', 'ADAE occurrence derivation'
+            ),
+            '_ord': _ord_key(astdt, seq),
+        })
+
+    # 首次发生标志：受试者内 / ×SOC / ×PT 各取时序最早一条（ADaMIG v1.1 §4）
+    for key_fields, flag in ((('USUBJID',), 'AOCCFL'),
+                             (('USUBJID', 'AEBODSYS'), 'AOCCSFL'),
+                             (('USUBJID', 'AEDECOD'), 'AOCCPFL')):
+        first = {}
+        for rec in recs:
+            k = tuple(rec[f] for f in key_fields)
+            if k not in first or rec['_ord'] < first[k]['_ord']:
+                first[k] = rec
+        for rec in first.values():
+            rec[flag] = 'Y'
+
+    for rec in recs:
+        rec.pop('_ord', None)
+    recs.sort(key=lambda x: (x['USUBJID'], x['SRCSEQ']))
+    return recs, ADAE_FIELDS
+
+
+def _select_baseline(group):
+    """按 references/baseline-extraction.md PART A §1 的优先级选基线记录。
+
+    1) 上游显式基线标志（SDTM --BLFL/--LOBXFL == 'Y'）—— 视同 SAP 已指定，最高优先；
+    2) 默认规则：首次给药日当天或之前的最后一个非缺失值（同日视为给药前，见 §2）；
+    3) 两者皆无 → 基线缺失。⚠️ 严禁以给药后值替代（§1 规则 4）。
+    返回选中记录或 None。
+    """
+    valued = [g for g in group if g['_aval'] is not None]
+    flagged = [g for g in valued if g['_blfl'] == 'Y']
+    if flagged:
+        return max(flagged, key=lambda g: g['_ord'])
+    trtsdt = group[0]['_trtsdt']
+    if trtsdt is None:
+        return None
+    predose = [g for g in valued if g['_adt'] is not None and g['_adt'] <= trtsdt]
+    if predose:
+        return max(predose, key=lambda g: g['_ord'])
+    return None
+
+
+def _build_bds_domain(rows, adsl_idx, colmap, srcdom, fields):
+    """SDTM LB / VS → BDS（ADaMIG v1.1 §3）。LB 与 VS 结构同构，共用本实现。
+
+    派生规则：
+      - PARAM/PARAMCD : PARAM = TEST（带单位后缀）；PARAMCD 取 --TESTCD，缺失时由
+                        PARAM 派生（≤8 位字母数字）；PARAMN 按 PARAMCD 字典序编号
+      - AVAL/AVALC    : AVAL 取 --STRESN（回退数值型 --ORRES）；AVALC 取 --STRESC
+      - ADT/ADY       : 分析日期与相对研究日
+      - ABLFL/BASE    : 见 _select_baseline；BASE 复制到该受试者 × PARAMCD 的每条记录
+      - CHG/PCHG      : CHG = AVAL − BASE，仅后基线记录填充（基线记录本身留空）；
+                        PCHG = 100 × CHG / BASE，BASE 为 0 或缺失时留空（除零保护）
+      - BASETYPE      : 单一基线定义时留空（ADaMIG：仅当多种基线定义并存才填充）
+      - AVISIT/AVISITN: 源含 VISIT 时透传；否则按时序派生
+                        Baseline=0 / Visit k=k / Screening=−1。
+                        ⚠️ 官方核实：真实 AVISIT 须按 SAP 访视窗（visit windowing）
+                        归窗，本派生仅为无访视列时的确定性兜底，不可直接用于申报。
+      - ANL01FL       : 主分析记录标志 = AVAL 非缺失
+    """
+    staged = []
+    for i, r in enumerate(rows or [], start=1):
+        src = _resolve(r, colmap)
+        uid = (src.get('USUBJID', '') or '').strip()
+        att = _subj_attrs(adsl_idx, uid)
+        test = (src.get('TEST', '') or '').strip()
+        unit = (src.get('UNIT', '') or '').strip()
+        orres = src.get('ORRES', '')
+        aval = _num(src.get('STRESN')) if not _is_blank(src.get('STRESN')) else _num(orres)
+        avalc = (src.get('STRESC', '') or str(orres or '')).strip()
+        paramcd = (src.get('TESTCD', '') or '').strip().upper() or _derive_paramcd(test)
+        seq = int(src.get('SEQ')) if _is_number(src.get('SEQ')) else i
+        adt = _parse_date(src.get('DTC', ''))
+
+        staged.append({
+            'STUDYID': (src.get('STUDYID', '') or '').strip(),
+            'USUBJID': uid,
+            'TRTA': att['trta'],
+            'TRTP': att['trtp'],
+            'SAFFL': att['saffl'],
+            'PARAM': f"{test} ({unit})" if (test and unit) else test,
+            'PARAMCD': paramcd,
+            'AVAL': aval,
+            'AVALC': avalc,
+            'ANRIND': (src.get('NRIND', '') or '').strip().upper(),
+            'SRCDOM': srcdom,
+            'SRCSEQ': seq,
+            '_aval': aval,
+            '_adt': adt,
+            '_ord': _ord_key(adt, seq),
+            '_blfl': (src.get('BLFL', '') or '').strip().upper(),
+            '_visit': (src.get('VISIT', '') or '').strip(),
+            '_visitnum': _num(src.get('VISITNUM')),
+            '_trtsdt': att['trtsdt'],
+        })
+
+    # PARAMN：按 PARAMCD 字典序稳定编号（确定性、跨运行可复现）
+    paramn = {cd: n for n, cd in
+              enumerate(sorted({s['PARAMCD'] for s in staged if s['PARAMCD']}), start=1)}
+
+    groups = {}
+    for s in staged:
+        groups.setdefault((s['USUBJID'], s['PARAMCD']), []).append(s)
+
+    out = []
+    for (_uid, _cd), group in groups.items():
+        group.sort(key=lambda g: g['_ord'])
+        base_rec = _select_baseline(group)
+        base = base_rec['_aval'] if base_rec else None
+        basec = base_rec['AVALC'] if base_rec else ''
+        visit_n = 0
+        for s in group:
+            is_base = base_rec is not None and s is base_rec
+            post = base_rec is not None and s['_ord'] > base_rec['_ord']
+            aval = s['_aval']
+
+            chg = pchg = None
+            if post and aval is not None and base is not None:
+                chg = _round(aval - base)
+                # 除零保护：BASE == 0 时 PCHG 无定义（baseline-extraction.md §4）
+                if base != 0:
+                    pchg = _round(100.0 * (aval - base) / base)
+
+            if s['_visit']:
+                avisit, avisitn = s['_visit'], _out(s['_visitnum'])
+            elif is_base:
+                avisit, avisitn = 'Baseline', 0
+            elif post:
+                visit_n += 1
+                avisit, avisitn = f'Visit {visit_n}', visit_n
+            elif base_rec is not None:
+                avisit, avisitn = 'Screening', -1
+            else:
+                visit_n += 1
+                avisit, avisitn = f'Visit {visit_n}', visit_n
+
+            row = {k: v for k, v in s.items() if not k.startswith('_')}
+            row.update({
+                'PARAMN': _out(paramn.get(s['PARAMCD'])),
+                'AVAL': _out(aval),
+                'AVISIT': avisit,
+                'AVISITN': avisitn,
+                'ADT': _fmt_date(s['_adt']),
+                'ADY': _out(_ady(s['_adt'], s['_trtsdt'])),
+                'ABLFL': 'Y' if is_base else '',
+                'BASE': _out(base),
+                'BASEC': basec,
+                'BASETYPE': '',
+                'CHG': _out(chg),
+                'PCHG': _out(pchg),
+                'ANL01FL': 'Y' if aval is not None else '',
+                'TRACE': derive_trace(
+                    ['PARAMCD', 'AVAL', 'AVISIT', 'ABLFL', 'BASE', 'CHG'],
+                    'BDS.001', 'BDS parameter derivation'
+                ),
+            })
+            out.append(row)
+
+    out.sort(key=lambda x: (x['USUBJID'], x['PARAMCD'], x['SRCSEQ']))
+    return out, fields
+
+
+def build_bds(adsl, ae=None, lb=None, vs=None, adrs=None):
+    """从 ADSL + SDTM 事件级源域推导 ADAE / ADLB / ADVS / ADRS（U3）。
+
+    参数：
+      adsl : ADSL 行（build_adsl 的产物），提供 TRTSDT / TRT01A / TRT01P / SAFFL。
+      ae   : SDTM AE 行 → ADAE（OCCDS）。传 None 表示不构建该数据集。
+      lb   : SDTM LB 行 → ADLB（BDS）。
+      vs   : SDTM VS 行 → ADVS（BDS）。
+      adrs : SDTM RS / TR 行 → ADRS（肿瘤反应 BDS）。期望含域中
+             PARAMCD ∈ ('OVRLRESP', 'BDIRRESP')，AVALC ∈ ('CR','PR','SD','PD','NE')。
+
+    返回：{数据集名: (rows, fieldnames)}，仅含实参非 None 的数据集，
+          与 build_adsl 的 (rows, fields) 返回约定同构，可直接喂给 _write_csv。
+    """
+    adsl_idx = _adsl_index(adsl)
+    out = {}
+    if ae is not None:
+        out['ADAE'] = build_adae(ae, adsl_idx)
+    if lb is not None:
+        out['ADLB'] = _build_bds_domain(lb, adsl_idx, LB_COLMAP, 'LB', ADLB_FIELDS)
+    if vs is not None:
+        out['ADVS'] = _build_bds_domain(vs, adsl_idx, VS_COLMAP, 'VS', ADVS_FIELDS)
+    if adrs is not None:
+        out['ADRS'] = _build_bds_domain(adrs, adsl_idx, RS_COLMAP, 'RS', ADRS_FIELDS)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# U5 TRACE/DERIVATION 元数据
+# ---------------------------------------------------------------------------
+def derive_trace(src_vars, rule_id, rule_label=""):
+    """生成 JSON 格式的推导路径元数据（TRACE 列）。
+
+    每条记录标注来源变量 + 推导规则编号，供审阅方回溯推导链。
+    返回 JSON 字符串，可直接写入 TRACE 列。
+    """
+    import json
+    return json.dumps({
+        "src_vars": src_vars if isinstance(src_vars, list) else [src_vars],
+        "rule_id": rule_id,
+        "rule_label": rule_label,
+    }, ensure_ascii=False, sort_keys=True)
+
+
+# ---------------------------------------------------------------------------
+# U4 ADTTE 时间-事件终点推导（ADaMIG v1.1 §6）
+# ---------------------------------------------------------------------------
+def build_adtte(adsl, adae=None, adrs=None):
+    """从 ADSL + ADAE / ADRS 推导 ADTTE 时间-事件分析数据集（U4）。
+
+    参数：
+      adsl : ADSL 行（build_adsl 产物），提供 TRTSDT / TRT01A / TRT01P / SAFFL。
+      adae : ADAE 行（build_adae 产物）。用于识别死亡事件（OST）与末次接触日期。
+      adrs : ADRS 行（肿瘤反应数据集，可选）。用于识别疾病进展事件（PFS）。
+            期望含 PARAMCD='OVRLRESP' 且 AVALC ∈ ('CR','PR','SD','PD','NE')。
+
+    返回：(rows, ADTTE_FIELDS)。
+
+    推导规则（ADaMIG v1.1 §6）：
+      - START  : 基线日期，来自 ADSL.TRTSDT（首次给药日）。
+      - TTE    : 事件/删失时间（天数），= STOP − START + 1。
+      - STOP   : 事件日期（EVNT=1）或末次已知存活日期（CNSR=1）。
+      - EVNT   : 事件发生标志（1=事件，0=删失）。
+      - CNSR   : 删失标志（1=删失，0=事件）；与 EVNT 互补：CNSR = 1 − EVNT。
+      - PARAMCD: OST / PFS / DFS。
+      - OST    : 事件 = 任何死亡（AE 含死亡关键词）；删失 = 末次接触日期。
+      - PFS    : 事件 = 疾病进展（ADRS OVRLRESP=PD）或死亡；删失 = 末次接触。
+      - DFS    : 同 PFS（肿瘤试验中通常等同；本引擎与 PFS 一致处理）。
+    """
+    adsl_idx = _adsl_index(adsl)
+
+    # 构建受试者级事件/删失信息
+    subj_info = {}
+    for uid, att in adsl_idx.items():
+        subj_info[uid] = {
+            'trtsdt': att['trtsdt'],
+            'trta': att['trta'],
+            'trtp': att['trtp'],
+            'saffl': att['saffl'],
+            'death_dt': None,
+            'progress_dt': None,
+            'last_contact_dt': att['trtsdt'],  # 至少为基线日期
+        }
+
+    # 从 ADAE 提取死亡事件日期与末次接触日期
+    for r in (adae or []):
+        uid = (r.get('USUBJID') or '').strip()
+        if uid not in subj_info:
+            continue
+        info = subj_info[uid]
+        term = (r.get('AEDECOD') or r.get('AETERM') or '').upper()
+        ev_dt = _parse_date(r.get('ASTDT', ''))
+        aendt = _parse_date(r.get('AENDT', ''))
+        # 末次接触：取 AE 起止日期中最晚者（已知存活的最后日期）
+        for dt in (ev_dt, aendt):
+            if dt is not None:
+                if info['last_contact_dt'] is None or dt > info['last_contact_dt']:
+                    info['last_contact_dt'] = dt
+        # 死亡事件：AE 描述含死亡关键词
+        if any(d in term for d in _DEATH_TERMS):
+            if ev_dt is not None:
+                if info['death_dt'] is None or ev_dt < info['death_dt']:
+                    info['death_dt'] = ev_dt
+
+    # 从 ADRS 提取疾病进展日期
+    for r in (adrs or []):
+        uid = (r.get('USUBJID') or '').strip()
+        if uid not in subj_info:
+            continue
+        info = subj_info[uid]
+        paramcd = (r.get('PARAMCD') or '').upper()
+        avalc = (r.get('AVALC') or '').upper()
+        adt = _parse_date(r.get('ADT', ''))
+        if paramcd in ('OVRLRESP', 'BDIRRESP') and avalc == 'PD' and adt is not None:
+            if info['progress_dt'] is None or adt < info['progress_dt']:
+                info['progress_dt'] = adt
+
+    recs = []
+    for uid, info in subj_info.items():
+        trtsdt = info['trtsdt']
+        if trtsdt is None:
+            continue
+        for paramcd, param_label in ADTTE_PARAMS:
+            # 确定事件日期与删失日期
+            evntdt = None
+            cnsrdt = info['last_contact_dt']
+            if paramcd == 'OST':
+                evntdt = info['death_dt']
+            else:  # PFS / DFS
+                # 事件 = 进展或死亡，取最早者
+                candidates = [d for d in (info['progress_dt'], info['death_dt']) if d is not None]
+                evntdt = min(candidates) if candidates else None
+
+            # 计算 TTE / STOP / EVNT / CNSR
+            if evntdt is not None:
+                stop = evntdt
+                evnt = 1
+                cnsr = 0
+            elif cnsrdt is not None and cnsrdt >= trtsdt:
+                stop = cnsrdt
+                evnt = 0
+                cnsr = 1
+            else:
+                continue  # 无法确定删失日期，跳过
+
+            tte = (stop - trtsdt).days + 1
+            recs.append({
+                'STUDYID': '',
+                'USUBJID': uid,
+                'TRTA': info['trta'],
+                'TRTP': info['trtp'],
+                'SAFFL': info['saffl'],
+                'PARAM': param_label,
+                'PARAMCD': paramcd,
+                'START': _fmt_date(trtsdt),
+                'STOP': _fmt_date(stop),
+                'TTE': tte,
+                'CNSR': cnsr,
+                'EVNT': evnt,
+                'CNSDT': _fmt_date(cnsrdt) if cnsr == 1 else '',
+                'EVNTDT': _fmt_date(evntdt) if evnt == 1 else '',
+                'SRCDOM': 'ADAE' if adae else ('ADRS' if adrs else ''),
+                'SRCSEQ': 0,
+                'TRACE': derive_trace(
+                    ['START', 'STOP', 'TTE', 'CNSR', 'EVNT'],
+                    'ADTTE.001', 'ADTTE time-to-event derivation'
+                ),
+            })
+
+    recs.sort(key=lambda x: (x['USUBJID'], x['PARAMCD']))
+    return recs, ADTTE_FIELDS
+
+
+def main():
+    ap = argparse.ArgumentParser(description="ct-adam 本地 ADaM 推导（C 档·不出域）")
+    ap.add_argument("--sdtm", help="合规 SDTM 目录（含 sdtm_dm.csv / sdtm_ex.csv / sdtm_ae.csv "
+                                   "/ sdtm_lb.csv / sdtm_vs.csv）")
+    ap.add_argument("--out", default="out/adam", help="ADaM 输出目录")
+    ap.add_argument("--datasets", default="ADSL",
+                    help="限定数据集，逗号分隔：ADSL / ADAE / ADLB / ADVS / ADTTE（默认 ADSL）")
+    ap.add_argument("--preview", action="store_true", help="仅预览推导概要，不写文件")
+    ap.add_argument("--install", action="store_true", help="仅打印 R 包（admiral 可选引擎）安装命令")
+    args = ap.parse_args()
+
+    if args.install:
+        print('install.packages(c("' + '", "'.join(R_PKGS) + '"))')
+        return
+
+    if not args.sdtm:
+        ap.error("--sdtm 为必填（除非 --install）")
+
+    _check_path(args.sdtm, "sdtm")
+    _check_path(args.out, "out")
+
+    requested = [d.strip().upper() for d in (args.datasets or '').split(',') if d.strip()]
+    if not requested:
+        requested = ['ADSL']
+    for d in requested:
+        if d not in DATASET_FIELDS:
+            print(f"[跳过] 数据集 {d} 暂无 Python 推导实现（当前支持 "
+                  f"{'/'.join(DATASET_FIELDS)}）")
+
+    dm_path = os.path.join(args.sdtm, "sdtm_dm.csv")
+    ex_path = os.path.join(args.sdtm, "sdtm_ex.csv")
+    ae_path = os.path.join(args.sdtm, "sdtm_ae.csv")
+    lb_path = os.path.join(args.sdtm, "sdtm_lb.csv")
+    vs_path = os.path.join(args.sdtm, "sdtm_vs.csv")
+    if not os.path.exists(dm_path):
+        sys.exit(f"[错误] 未找到 SDTM DM 文件：{dm_path}")
+
+    dm_rows = _read_csv(dm_path)
+    ex_rows = _read_csv(ex_path) if os.path.exists(ex_path) else []
+    ae_rows = _read_csv(ae_path) if os.path.exists(ae_path) else []
+
+    adsl_rows, fields = build_adsl(dm_rows, ex_rows, ae_rows)
+
+    n_saff = sum(1 for r in adsl_rows if r['SAFFL'] == 'Y')
+    n_rand = sum(1 for r in adsl_rows if r['RANDFL'] == 'Y')
+    n_itt = sum(1 for r in adsl_rows if r['ITTFL'] == 'Y')
+    n_pps = sum(1 for r in adsl_rows if r['PPSFL'] == 'Y')
+
+    # 事件级源域：仅在被请求且文件存在时读取（None = 不构建该数据集）
+    bds = build_bds(
+        adsl_rows,
+        ae=(ae_rows if 'ADAE' in requested and os.path.exists(ae_path) else None),
+        lb=(_read_csv(lb_path) if 'ADLB' in requested and os.path.exists(lb_path) else None),
+        vs=(_read_csv(vs_path) if 'ADVS' in requested and os.path.exists(vs_path) else None),
+    )
+    for name in BDS_DATASETS:
+        if name in requested and name not in bds:
+            print(f"[跳过] {name}：未找到对应 SDTM 源域文件")
+
+    # ADTTE 时间-事件数据集（U4）
+    adtte_rows = None
+    if 'ADTTE' in requested:
+        adae_for_adtte = bds.get('ADAE', (None, None))[0] if 'ADAE' in bds else None
+        adtte_rows, adtte_fields = build_adtte(adsl_rows, adae_for_adtte)
+
+    if args.preview:
+        import json
+        preview_data = {}
+        if 'ADSL' in requested:
+            preview_data['ADSL'] = {
+                'subjects': len(adsl_rows),
+                'records': len(adsl_rows),
+                'flags': {'SAFFL': n_saff, 'RANDFL': n_rand, 'ITTFL': n_itt, 'PPSFL': n_pps},
+            }
+        for name in BDS_DATASETS:
+            if name not in bds:
+                continue
+            rows, _ = bds[name]
+            n_param = len({r['PARAMCD'] for r in rows})
+            n_subj = len({r['USUBJID'] for r in rows})
+            paramcds = sorted({r['PARAMCD'] for r in rows})
+            param_summary = {}
+            for cd in paramcds:
+                cd_rows = [r for r in rows if r['PARAMCD'] == cd]
+                param_summary[cd] = {
+                    'subjects': len({r['USUBJID'] for r in cd_rows}),
+                    'records': len(cd_rows),
+                    'missing': sum(1 for r in cd_rows if r.get('AVAL') is None or r.get('AVAL') == ''),
+                }
+            preview_data[name] = {
+                'records': len(rows),
+                'subjects': n_subj,
+                'paramcd_count': n_param,
+                'paramcd_summary': param_summary,
+            }
+        if adtte_rows is not None:
+            adtte_subjs = len({r['USUBJID'] for r in adtte_rows})
+            adtte_paramcds = sorted({r['PARAMCD'] for r in adtte_rows})
+            preview_data['ADTTE'] = {
+                'records': len(adtte_rows),
+                'subjects': adtte_subjs,
+                'paramcd_count': len(adtte_paramcds),
+                'paramcd_summary': {
+                    cd: {
+                        'subjects': len({r['USUBJID'] for r in adtte_rows if r['PARAMCD'] == cd}),
+                        'records': sum(1 for r in adtte_rows if r['PARAMCD'] == cd),
+                        'events': sum(1 for r in adtte_rows if r['PARAMCD'] == cd and r['EVNT'] == 1),
+                        'censored': sum(1 for r in adtte_rows if r['PARAMCD'] == cd and r['CNSR'] == 1),
+                    } for cd in adtte_paramcds
+                },
+            }
+        print(json.dumps(preview_data, ensure_ascii=False, indent=2))
+        return
+
+    if 'ADSL' in requested:
+        out_path = os.path.join(args.out, "adam_adsl.csv")
+        _write_csv(out_path, adsl_rows, fields)
+        print(f"[完成] ADSL 已写出：{out_path}")
+        print(f"[统计] 受试者 {len(adsl_rows)} | SAFFL={n_saff} RANDFL={n_rand} "
+              f"ITTFL={n_itt} PPSFL={n_pps}")
+
+    for name in BDS_DATASETS:
+        if name not in bds:
+            continue
+        rows, flds = bds[name]
+        out_path = os.path.join(args.out, f"adam_{name.lower()}.csv")
+        _write_csv(out_path, rows, flds)
+        n_param = len({r['PARAMCD'] for r in rows})
+        print(f"[完成] {name} 已写出：{out_path}")
+        print(f"[统计] {name} 记录 {len(rows)} | 受试者 "
+              f"{len({r['USUBJID'] for r in rows})} | PARAMCD {n_param} 个")
+
+    if adtte_rows is not None:
+        out_path = os.path.join(args.out, "adam_adtte.csv")
+        _write_csv(out_path, adtte_rows, adtte_fields)
+        adtte_subjs = len({r['USUBJID'] for r in adtte_rows})
+        adtte_params = len({r['PARAMCD'] for r in adtte_rows})
+        print(f"[完成] ADTTE 已写出：{out_path}")
+        print(f"[统计] ADTTE 记录 {len(adtte_rows)} | 受试者 "
+              f"{adtte_subjs} | PARAMCD {adtte_params} 个")
+
+
+if __name__ == "__main__":
+    main()
