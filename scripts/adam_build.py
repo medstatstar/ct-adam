@@ -29,9 +29,41 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 # 精简安全基元（与 ct-base r_libs._SAFE_PATH_RE 同源，避免硬依赖）
-_SAFE_PATH_RE = re.compile(r'^[A-Za-z0-9_./:\\\-]+$')
+_SAFE_PATH_RE = re.compile(r'^[A-Za-z0-9_./:\\$\-]+$')  # $: 放行 UNC 管理共享形态 (\\server\c$\...)
 
 R_PKGS = ["admiral", "metacore", "metatools", "xportr", "haven"]
+
+# 引擎版本（§22.5 ALCOA+ / §22.3 可复现性 manifest 用；变更推导逻辑时必须递增）
+_ENGINE_VERSION = '0.4.0'
+
+# 标准工件版本 pin（ct-base §22.4；清单见 references/adam_version_pin.json）
+_VERSION_PIN_PATH = os.path.join(HERE, '..', 'references', 'adam_version_pin.json')
+
+
+def load_version_pin():
+    """加载标准工件版本 pin 清单（ct-base §22.4）。
+
+    返回 {pinDate, standards:[{name,version,type,...}]}；清单缺失时返回
+    {'pinDate': None, 'standards': []} 并在 manifest 中如实标注 unPinned。
+    """
+    import json
+    try:
+        with open(_VERSION_PIN_PATH, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {'pinDate': None, 'standards': [], '_unPinned': True}
+
+
+def _process_definition_version():
+    """processDefinitionVersion 组合指纹（ct-base §22.5 ALCOA+）。
+
+    引擎版本 + 版本 pin 日期 + ADaMIG 版本组合；同一指纹 + 同输入 ⇒ 产物逐字节一致。
+    """
+    pin = load_version_pin()
+    adamig = next((s['version'] for s in pin.get('standards', [])
+                   if s.get('name') == 'ADaMIG'), 'unknown')
+    pin_date = pin.get('pinDate') or 'unPinned'
+    return f'ct-adam@{_ENGINE_VERSION}|adamig@{adamig}|pin@{pin_date}'
 
 # ADSL 标准输出字段（ADaMIG v1.1 核心变量）
 ADSL_FIELDS = [
@@ -806,6 +838,15 @@ def main():
                     help="限定数据集，逗号分隔：ADSL / ADAE / ADLB / ADVS / ADTTE（默认 ADSL）")
     ap.add_argument("--preview", action="store_true", help="仅预览推导概要，不写文件")
     ap.add_argument("--install", action="store_true", help="仅打印 R 包（admiral 可选引擎）安装命令")
+    ap.add_argument("--validate", action="store_true",
+                    help="构建后自动跑 Pinnacle 21 ADaM 机构级校验 + Data Fitness Score（默认关，向后兼容）")
+    ap.add_argument("--market", default="all", choices=["fda", "pmda", "nmpa", "all"],
+                    help="--validate 时的目标监管市场严重度口径（默认 all=三机构最严）")
+    ap.add_argument("--no-traceability", action="store_true",
+                    help="构建后不产出独立溯源汇总（默认产出 traceability.csv/json，§22.3）")
+    ap.add_argument("--repro-check", action="store_true",
+                    help="重跑推导并与 out 目录现存 adam_*.csv 逐 cell 比对（§22.3 可复现性自检；检出差异退出码 1）")
+    ap.add_argument("--repro-report", help="--repro-check 用：diff envelope 输出路径（JSON）")
     args = ap.parse_args()
 
     if args.install:
@@ -826,55 +867,49 @@ def main():
             print(f"[跳过] 数据集 {d} 暂无 Python 推导实现（当前支持 "
                   f"{'/'.join(DATASET_FIELDS)}）")
 
-    dm_path = os.path.join(args.sdtm, "sdtm_dm.csv")
-    ex_path = os.path.join(args.sdtm, "sdtm_ex.csv")
-    ae_path = os.path.join(args.sdtm, "sdtm_ae.csv")
-    lb_path = os.path.join(args.sdtm, "sdtm_lb.csv")
-    vs_path = os.path.join(args.sdtm, "sdtm_vs.csv")
-    if not os.path.exists(dm_path):
-        sys.exit(f"[错误] 未找到 SDTM DM 文件：{dm_path}")
+    # ---- §22.3 可复现性自检（--repro-check）：与 ct-sdtm repro_check 同构 ----
+    if getattr(args, "repro_check", False):
+        import json as _json
+        env = repro_check(args.sdtm, args.out, args.datasets or 'ADSL')
+        if args.repro_report:
+            with open(args.repro_report, "w", encoding="utf-8") as f:
+                _json.dump(env, f, ensure_ascii=False, indent=2)
+        verdict = ("PASS 同输入同输出（逐 cell 一致）" if env.get("reproducible")
+                   else "FAIL 检出不可复现差异")
+        print(f"[repro-check] {verdict} | compared={env.get('comparedFiles', 0)} "
+              f"identical={env.get('identical', 0)} mismatched={env.get('mismatched', 0)} "
+              f"added={env.get('added', 0)}")
+        if not env.get("reproducible"):
+            return 1
+        return 0
 
-    dm_rows = _read_csv(dm_path)
-    ex_rows = _read_csv(ex_path) if os.path.exists(ex_path) else []
-    ae_rows = _read_csv(ae_path) if os.path.exists(ae_path) else []
-
-    adsl_rows, fields = build_adsl(dm_rows, ex_rows, ae_rows)
-
-    n_saff = sum(1 for r in adsl_rows if r['SAFFL'] == 'Y')
-    n_rand = sum(1 for r in adsl_rows if r['RANDFL'] == 'Y')
-    n_itt = sum(1 for r in adsl_rows if r['ITTFL'] == 'Y')
-    n_pps = sum(1 for r in adsl_rows if r['PPSFL'] == 'Y')
-
-    # 事件级源域：仅在被请求且文件存在时读取（None = 不构建该数据集）
-    bds = build_bds(
-        adsl_rows,
-        ae=(ae_rows if 'ADAE' in requested and os.path.exists(ae_path) else None),
-        lb=(_read_csv(lb_path) if 'ADLB' in requested and os.path.exists(lb_path) else None),
-        vs=(_read_csv(vs_path) if 'ADVS' in requested and os.path.exists(vs_path) else None),
+    # ---- 推导（main / preview / 写出共用路径）----
+    _, datasets_dict = _run_build(
+        args.sdtm, args.out, requested,
+        write_files=not args.preview,
+        write_traceability_=not args.preview and not getattr(args, "no_traceability", False),
+        write_manifest_=not args.preview,
     )
-    for name in BDS_DATASETS:
-        if name in requested and name not in bds:
-            print(f"[跳过] {name}：未找到对应 SDTM 源域文件")
-
-    # ADTTE 时间-事件数据集（U4）
-    adtte_rows = None
-    if 'ADTTE' in requested:
-        adae_for_adtte = bds.get('ADAE', (None, None))[0] if 'ADAE' in bds else None
-        adtte_rows, adtte_fields = build_adtte(adsl_rows, adae_for_adtte)
 
     if args.preview:
         import json
         preview_data = {}
-        if 'ADSL' in requested:
+        if 'ADSL' in datasets_dict:
+            adsl_rows, _ = datasets_dict['ADSL']
             preview_data['ADSL'] = {
                 'subjects': len(adsl_rows),
                 'records': len(adsl_rows),
-                'flags': {'SAFFL': n_saff, 'RANDFL': n_rand, 'ITTFL': n_itt, 'PPSFL': n_pps},
+                'flags': {
+                    'SAFFL': sum(1 for r in adsl_rows if r['SAFFL'] == 'Y'),
+                    'RANDFL': sum(1 for r in adsl_rows if r['RANDFL'] == 'Y'),
+                    'ITTFL': sum(1 for r in adsl_rows if r['ITTFL'] == 'Y'),
+                    'PPSFL': sum(1 for r in adsl_rows if r['PPSFL'] == 'Y'),
+                },
             }
         for name in BDS_DATASETS:
-            if name not in bds:
+            if name not in datasets_dict:
                 continue
-            rows, _ = bds[name]
+            rows, _ = datasets_dict[name]
             n_param = len({r['PARAMCD'] for r in rows})
             n_subj = len({r['USUBJID'] for r in rows})
             paramcds = sorted({r['PARAMCD'] for r in rows})
@@ -892,7 +927,8 @@ def main():
                 'paramcd_count': n_param,
                 'paramcd_summary': param_summary,
             }
-        if adtte_rows is not None:
+        if 'ADTTE' in datasets_dict:
+            adtte_rows, _ = datasets_dict['ADTTE']
             adtte_subjs = len({r['USUBJID'] for r in adtte_rows})
             adtte_paramcds = sorted({r['PARAMCD'] for r in adtte_rows})
             preview_data['ADTTE'] = {
@@ -909,35 +945,263 @@ def main():
                 },
             }
         print(json.dumps(preview_data, ensure_ascii=False, indent=2))
-        return
+        return 0
+
+    # ---- 统计摘要（写出到 stdout，与历史行为一致）----
+    if 'ADSL' in datasets_dict:
+        adsl_rows, _ = datasets_dict['ADSL']
+        print(f"[统计] 受试者 {len(adsl_rows)} | "
+              f"SAFFL={sum(1 for r in adsl_rows if r['SAFFL'] == 'Y')} "
+              f"RANDFL={sum(1 for r in adsl_rows if r['RANDFL'] == 'Y')} "
+              f"ITTFL={sum(1 for r in adsl_rows if r['ITTFL'] == 'Y')} "
+              f"PPSFL={sum(1 for r in adsl_rows if r['PPSFL'] == 'Y')}")
+    for name in ('ADAE', 'ADLB', 'ADVS', 'ADTTE'):
+        if name in datasets_dict:
+            rows, _ = datasets_dict[name]
+            print(f"[统计] {name} 记录 {len(rows)} | 受试者 "
+                  f"{len({r['USUBJID'] for r in rows})} | "
+                  f"PARAMCD {len({r['PARAMCD'] for r in rows})} 个")
+
+    # ---- P0-1 机构级校验 + 就绪度评分（--validate，默认关，向后兼容）----
+    if getattr(args, "validate", False):
+        _p21_validate(args.out, getattr(args, "market", "all"))
+    return 0
+
+
+def build_manifest(out_dir, datasets_written, sdtm_dir=None):
+    """构建产物 manifest（ct-base §22.4 / §22.5）。
+
+    内容：版本 pin 清单快照 + processDefinitionVersion 组合指纹 + 引擎版本 +
+    生成时间 + 本次写出数据集清单 + SDTM 输入目录。写出 build_manifest.json，
+    供 §22.3 repro-check 与监管稽查直接消费。
+    """
+    import json
+    pin = load_version_pin()
+    meta = {
+        'processDefinitionVersion': _process_definition_version(),
+        'engineVersion': _ENGINE_VERSION,
+        'generatedAt': datetime.datetime.now().isoformat(timespec='seconds'),
+        'sdtmInput': os.path.abspath(sdtm_dir) if sdtm_dir else None,
+        'datasetsWritten': datasets_written,
+        'versionPin': {
+            'pinDate': pin.get('pinDate'),
+            'unPinned': bool(pin.get('_unPinned')),
+            'standards': pin.get('standards', []),
+        },
+        'note': '同 processDefinitionVersion + 同 SDTM 输入 ⇒ adam_*.csv 逐字节一致（§22.3）；'
+                'repro-check 由 adam_build.py --repro-check 执行',
+    }
+    path = os.path.join(out_dir, 'build_manifest.json')
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2)
+    print(f"[manifest] 版本 pin + 过程定义指纹已写出：{path}")
+    return meta
+
+
+# 对标 ct-sdtm sdtm_validate.repro_check（ct-base §22.3 可复现性校验）：
+# 同输入（SDTM 目录 + 数据集清单）重跑推导，与 out_dir 现存 adam_*.csv 逐 cell 比对。
+def repro_check(sdtm_dir, out_dir, datasets, max_diffs_per_file=20):
+    """重跑 ADaM 推导并与 out_dir 现存 adam_*.csv 逐 cell 比对。
+
+    返回 envelope：
+      {reproducible, comparedFiles, identical, mismatched, missing, added,
+       details: {file: {status, diffCount, diffs: [{row, variable, before, after}]}},
+       meta: {sdtmDir, datasets, processDefinitionVersion}}
+    """
+    import tempfile
+    import shutil
+
+    _DATA_FILES = {'adam_adsl.csv', 'adam_adae.csv', 'adam_adlb.csv',
+                   'adam_advs.csv', 'adam_adtte.csv'}
+
+    def _snapshot(d):
+        snap = {}
+        if not os.path.isdir(d):
+            return snap
+        for fn in sorted(os.listdir(d)):
+            if fn in _DATA_FILES:
+                with open(os.path.join(d, fn), encoding='utf-8-sig', newline='') as f:
+                    snap[fn] = list(csv.reader(f))
+        return snap
+
+    baseline = _snapshot(out_dir)
+    if not baseline:
+        return {'reproducible': False, 'error': 'out_dir 无现存 adam_*.csv 可比对',
+                'meta': {'outDir': out_dir}}
+
+    tmp = tempfile.mkdtemp(prefix='ct_adam_repro_')
+    try:
+        # 复用 main 的推导路径：build → 临时目录（不走 preview / validate / traceability）
+        requested = [d.strip().upper() for d in datasets.split(',') if d.strip()] \
+            if isinstance(datasets, str) else list(datasets)
+        _run_build(sdtm_dir, tmp, requested, write_traceability_=False,
+                   write_manifest_=False)
+        rebuilt = _snapshot(tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    details = {}
+    identical, mismatched, added = 0, 0, 0
+    for fn, base_rows in sorted(baseline.items()):
+        if fn not in rebuilt:
+            mismatched += 1
+            details[fn] = {'status': 'missing_in_rebuild', 'diffCount': 0, 'diffs': []}
+            continue
+        new_rows = rebuilt[fn]
+        diffs = []
+        if len(base_rows) != len(new_rows):
+            diffs.append({'row': '-', 'variable': '<rowcount>',
+                          'before': len(base_rows), 'after': len(new_rows)})
+        for ri, (brow, nrow) in enumerate(zip(base_rows, new_rows)):
+            if brow == nrow:
+                continue
+            for ci, (bv, nv) in enumerate(zip(brow, nrow)):
+                if bv != nv:
+                    var = base_rows[0][ci] if ri > 0 and ci < len(base_rows[0]) else f'col{ci}'
+                    diffs.append({'row': ri, 'variable': var,
+                                  'before': bv, 'after': nv})
+                    if len(diffs) >= max_diffs_per_file:
+                        break
+            if len(diffs) >= max_diffs_per_file:
+                break
+        if diffs:
+            mismatched += 1
+            details[fn] = {'status': 'mismatched', 'diffCount': len(diffs), 'diffs': diffs}
+        else:
+            identical += 1
+            details[fn] = {'status': 'identical', 'diffCount': 0, 'diffs': []}
+    for fn in rebuilt:
+        if fn not in baseline:
+            added += 1
+            details[fn] = {'status': 'added_in_rebuild', 'diffCount': 0, 'diffs': []}
+
+    return {
+        'reproducible': (mismatched == 0 and added == 0),
+        'comparedFiles': len(baseline),
+        'identical': identical,
+        'mismatched': mismatched,
+        'missing': sum(1 for v in details.values() if v['status'] == 'missing_in_rebuild'),
+        'added': added,
+        'details': details,
+        'meta': {'sdtmDir': os.path.abspath(sdtm_dir),
+                 'datasets': datasets,
+                 'processDefinitionVersion': _process_definition_version()},
+    }
+
+
+def _run_build(sdtm_dir, out_dir, requested, write_files=True,
+               write_traceability_=True, write_manifest_=True):
+    """推导核心路径（main / preview / repro_check 共用）。
+
+    write_files=False 时只推导不落盘（preview 用）。
+    返回 (datasets_written, datasets_dict)：前者是实际写出/构建成功的数据集名清单，
+    后者是 {DATASET: (rows, fields)} 供 traceability 消费。
+    """
+    dm_path = os.path.join(sdtm_dir, "sdtm_dm.csv")
+    ex_path = os.path.join(sdtm_dir, "sdtm_ex.csv")
+    ae_path = os.path.join(sdtm_dir, "sdtm_ae.csv")
+    lb_path = os.path.join(sdtm_dir, "sdtm_lb.csv")
+    vs_path = os.path.join(sdtm_dir, "sdtm_vs.csv")
+    if not os.path.exists(dm_path):
+        sys.exit(f"[错误] 未找到 SDTM DM 文件：{dm_path}")
+
+    dm_rows = _read_csv(dm_path)
+    ex_rows = _read_csv(ex_path) if os.path.exists(ex_path) else []
+    ae_rows = _read_csv(ae_path) if os.path.exists(ae_path) else []
+
+    adsl_rows, fields = build_adsl(dm_rows, ex_rows, ae_rows)
+
+    bds = build_bds(
+        adsl_rows,
+        ae=(ae_rows if 'ADAE' in requested and os.path.exists(ae_path) else None),
+        lb=(_read_csv(lb_path) if 'ADLB' in requested and os.path.exists(lb_path) else None),
+        vs=(_read_csv(vs_path) if 'ADVS' in requested and os.path.exists(vs_path) else None),
+    )
+
+    adtte_rows, adtte_fields = None, None
+    if 'ADTTE' in requested:
+        adae_for_adtte = bds.get('ADAE', (None, None))[0] if 'ADAE' in bds else None
+        adtte_rows, adtte_fields = build_adtte(adsl_rows, adae_for_adtte)
+
+    datasets_written, datasets_dict = [], {}
+    if write_files:
+        os.makedirs(out_dir, exist_ok=True)
 
     if 'ADSL' in requested:
-        out_path = os.path.join(args.out, "adam_adsl.csv")
-        _write_csv(out_path, adsl_rows, fields)
-        print(f"[完成] ADSL 已写出：{out_path}")
-        print(f"[统计] 受试者 {len(adsl_rows)} | SAFFL={n_saff} RANDFL={n_rand} "
-              f"ITTFL={n_itt} PPSFL={n_pps}")
+        if write_files:
+            out_path = os.path.join(out_dir, "adam_adsl.csv")
+            _write_csv(out_path, adsl_rows, fields)
+            print(f"[完成] ADSL 已写出：{out_path}")
+        datasets_written.append('ADSL')
+        datasets_dict['ADSL'] = (adsl_rows, fields)
 
     for name in BDS_DATASETS:
         if name not in bds:
             continue
         rows, flds = bds[name]
-        out_path = os.path.join(args.out, f"adam_{name.lower()}.csv")
-        _write_csv(out_path, rows, flds)
-        n_param = len({r['PARAMCD'] for r in rows})
-        print(f"[完成] {name} 已写出：{out_path}")
-        print(f"[统计] {name} 记录 {len(rows)} | 受试者 "
-              f"{len({r['USUBJID'] for r in rows})} | PARAMCD {n_param} 个")
+        if write_files:
+            out_path = os.path.join(out_dir, f"adam_{name.lower()}.csv")
+            _write_csv(out_path, rows, flds)
+            print(f"[完成] {name} 已写出：{out_path}")
+        datasets_written.append(name)
+        datasets_dict[name] = (rows, flds)
 
     if adtte_rows is not None:
-        out_path = os.path.join(args.out, "adam_adtte.csv")
-        _write_csv(out_path, adtte_rows, adtte_fields)
-        adtte_subjs = len({r['USUBJID'] for r in adtte_rows})
-        adtte_params = len({r['PARAMCD'] for r in adtte_rows})
-        print(f"[完成] ADTTE 已写出：{out_path}")
-        print(f"[统计] ADTTE 记录 {len(adtte_rows)} | 受试者 "
-              f"{adtte_subjs} | PARAMCD {adtte_params} 个")
+        if write_files:
+            out_path = os.path.join(out_dir, "adam_adtte.csv")
+            _write_csv(out_path, adtte_rows, adtte_fields)
+            print(f"[完成] ADTTE 已写出：{out_path}")
+        datasets_written.append('ADTTE')
+        datasets_dict['ADTTE'] = (adtte_rows, adtte_fields)
+
+    # §22.3 溯源接线（P0-3）：构建完成即产出独立溯源汇总（--no-traceability 可关）
+    if write_traceability_ and datasets_dict:
+        try:
+            import traceability as _trace
+            csv_path, json_path = _trace.write_traceability(
+                _trace.build_trace_rows(datasets_dict), out_dir)
+            print(f"[溯源] traceability 已写出：{csv_path}")
+        except Exception as e:  # 溯源失败不阻断数据集产出，但必须显式暴露
+            print(f"[溯源][警告] traceability 产出失败：{e!r}")
+
+    if write_manifest_:
+        build_manifest(out_dir, datasets_written, sdtm_dir=sdtm_dir)
+
+    return datasets_written, datasets_dict
+
+
+def _p21_validate(out_dir, market):
+    """构建后串联 Pinnacle 21 机构级校验 + 就绪度评分（P0-1 / P0-2）。
+
+    不引入任何新依赖：复用 p21_check 的纯标准库实现。Reject 级未清零时
+    以退出码 2 阻断（构建成功但质量门控失败），与 P0-2 阻断语义联动。
+    """
+    import p21_check
+    rules = p21_check.load_rules(p21_check.DEFAULT_RULES)
+    datasets = p21_check.load_datasets_dir(out_dir)
+    findings, coverage = p21_check.run_checks(datasets, rules, market)
+    si = p21_check.fitness_score(findings)
+    score, grade, grade_label, by_sev, _ = si
+    from datetime import datetime
+    meta = {
+        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "market": market,
+        "rule_source": p21_check.RULE_SOURCE,
+        "rule_snapshot_date": p21_check.RULE_SNAPSHOT_DATE,
+        "datasets_checked": sorted(datasets.keys()),
+    }
+    md_path = os.path.join(out_dir, "p21_report.md")
+    json_path = os.path.join(out_dir, "p21_report.json")
+    with open(md_path, "w", encoding="utf-8") as f:
+        f.write(p21_check.render_markdown(findings, coverage, si, meta))
+    with open(json_path, "w", encoding="utf-8") as f:
+        f.write(p21_check.render_json(findings, coverage, si, meta))
+    print(f"[P21 校验] fitness score={score}/100 ({grade}) | "
+          f"Reject={by_sev.get('Reject', 0)} Error={by_sev.get('Error', 0)} "
+          f"Warning={by_sev.get('Warning', 0)} | 报告：{md_path}")
+    if by_sev.get("Reject", 0) > 0:
+        sys.exit(2)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

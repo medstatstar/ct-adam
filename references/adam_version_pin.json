@@ -1,0 +1,30 @@
+{
+  "pinDate": "2026-10-18",
+  "sourceOfTruth": "CDISC ADaM Implementation Guide v1.1 + ADaM Controlled Terminology（CDISC 官方季度发布包）+ Define-XML v2.1 specification；离线快照以本清单 pin 日期为准，绝不手敲提交值",
+  "standards": [
+    {
+      "name": "ADaMIG",
+      "version": "1.1",
+      "type": "ig",
+      "note": "ADSL/OCCDS/BDS/TTE 变量推导依据；OCCDS 不强制 PARAM/PARAMCD/AVAL（见 adam_build.py ADAE_FIELDS 注释核实记录）"
+    },
+    {
+      "name": "adamct",
+      "version": "adamct-2026-09-26",
+      "type": "ct",
+      "note": "提交值一律用 submission value（如 AVISIT 受控值、ASEVN 映射的 AESEV 原值）；季度包更新时须重跑 term 级偏离检查"
+    },
+    {
+      "name": "Define-XML",
+      "version": "2.1",
+      "type": "define",
+      "note": "ADaM 元数据提交格式；OCCDS 参数化结构须在 def:Subclass 中声明"
+    },
+    {
+      "name": "ADaM Basic Data Structure for Binomial endpoints",
+      "version": "1.0",
+      "type": "ig",
+      "note": "ADTTE 时间-事件结构（§6 TTE）参照；仅 ADTTE 数据集相关"
+    }
+  ]
+}

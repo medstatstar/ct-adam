@@ -1,3 +1,77 @@
+## 0.6.0 (2026-10-18) · §22 AI 生成资产治理全量落地（CDISC 2026 源码深挖 P0/P1）
+
+来源：CDISC 2026 AI Challenge 唯一开源投稿（Appsilon cdisc-case-1 + Mediforce）源码深挖
+（`ct-base/references/cdisc2026_ai_challenge.md`）+ ct-sdtm v2.4.0 同款治理改造平移。
+
+- **§22.4 版本 pin（P0-1，🔴→🟢）**：新增 `references/adam_version_pin.json`（ADaMIG v1.1 /
+  adamct-2026-09-26 / Define-XML 2.1，对齐 ct-base `artifact_version_pin.schema.json`）；
+  构建完成自动写出 `build_manifest.json`（版本 pin 快照 + `processDefinitionVersion` 组合指纹
+  `ct-adam@0.4.0|adamig@1.1|pin@2026-10-18` + datasetsWritten + SDTM 输入）。
+- **§22.3 可复现性自检（P0-2）**：`adam_build.py --repro-check` 重跑推导与现存 `adam_*.csv`
+  逐 cell 比对（与 ct-sdtm `repro_check` 同构；检出差异退出码 1，envelope 写 `--repro-report`）。
+  冒烟：PASS identical=3 / 篡改 AVAL 后 FAIL 检出、退出码双向正确。
+- **§22.3 溯源接线（P0-3）**：构建完成自动调用 `traceability.py` 产出 `traceability.csv/json`
+  （`--no-traceability` 可关）；同时修复 traceability 对内存 dict rows 的 int `.strip()` 缺陷
+  （原设计仅消费 CSV 全 str，接线后 10 处 `str()` 包裹，CSV 路径行为不变）。
+- **§22.3 L5 语义断言集（P1-2，🟡→🟢）**：新增 `scripts/adam_assert.py`——记录级 A01（ADSL
+  1 rec/subject）/ 变量级 A02（必备变量在位）/ 业务规则级 A03–A10（SAFFL⇒TRTSDT、BASE=ABLFL
+  时点 AVAL、CHG=AVAL−BASE 容差 1e-9、PCHG、ABLFL 唯一性、TRTEMFL 窗口、ADTTE CNSR/EVNT、
+  ASEVN 映射）+ 锚点 spot-check（`--anchor`，GxP-Agent 浮点容差经验）。基线记录 CHG 缺失按
+  ADaMIG 惯例判 WARN 非 FAIL。冒烟 9 PASS + 1 WARN + 1 故意 FAIL 锚点正确抓到。
+- **§22.5 AI 建议裁决清单（P1-1，🟡→🟢）**：新增 `scripts/ai_suggestion_adjudicate.py`——
+  AI 产出强制 `decision=PENDING`（禁止 AI 代判），人工 `--adjudicate ID:APPROVED|REJECTED
+  --adjudicator`（ALCOA+ actor + 时间戳），basis 为强制字段（无 basis 校验报错），原子写。
+- **main 重构**：推导核心抽 `_run_build()`（main/preview/repro_check 三路共用），
+  `sys.exit(main())` 修复 repro-check FAIL 退出码被丢弃缺陷；preview 统计走同一推导路径。
+- **回归**：pytest 142 passed / 2 skipped；SKILL.md §22 表同步纠偏（22.2/22.3/22.4/22.5/22.6 →🟢）。
+
+## 0.5.0 (2026-10-17) · Q2 CDISC CORE 官方规则校验轨（可选外置）
+
+- **scripts/core_validate.py（新增）**：CDISC CORE（cdisc-rules-engine）可选外置校验轨。
+  `--adam-dir <xpt>` 真跑 ADaMIG 开源规则（CORE 仓库自带 `resources/custom_adam_rules/`
+  605 条 AD 规则，规则 ID ADxxxx），可选 `--define-xml` 联动元数据一致性检查。
+  - wrapper 纯 stdlib 零硬依赖；CORE 本体装隔离 venv（`~/.workbuddy/tools/cdisc-rules-engine`，
+    最新 main 746f931 / 引擎版本 0.11.0，Python 3.12 专用 venv）。
+  - **C 档合规**：validate 走本地缓存全程离线、受试者级数据不出域；联网仅在维护操作
+    `update-cache`（密钥经 ct-base/config/secrets DPAPI 解密注入环境变量，不落盘）。
+    注：CDISC Library CT 包为会员内容（个人账号 401），但缓存随仓库自带（至 2025-03-28），
+    规则轨不受影响；ADaM 开源规则亦不受影响。
+  - **优雅降级**：CORE 缺失/执行失败 → `[TBC]` + exit 3，主流程不阻断；`--check-only`
+    供 `--validate` 钩子探测。
+  - 输出 `CORE_report.json/.md`（meta + summary + findings，对齐 p21_check 风格）+ 保留
+    CORE 原生报告；退出码：0 无命中 ｜ 2 命中 issue ｜ 3 CORE 不可用。
+  - tests/test_core_validate.py 18 项（合成报告零真跑依赖），既有测试零退化
+    （test_spec_drive 既有 UNC 路径白名单失败为环境问题，与本次无关）。
+
+## [0.4.5] — 2026-10-16 · I-1~I-4 质量门控与合规强化（Pinnacle 21 校验 / Define-XML / 规则注册表 / 治理）
+
+基于《CT-ADAM深度优化与改进方案》，按 I-1~I-4 四迭代落地质量门控与递交合规能力（全部纯 Python、零依赖、零联网，C 档红线不变）：
+
+### I-1 (P0-1 / P0-2) · Pinnacle 21 ADaM 校验引擎 + Data Fitness Score
+- `scripts/p21_check.py`：对齐 Pinnacle 21（Certara）ADaM 规则库（456 条，本地静态只读快照）；七类结构化检查器（missing-entity / null-check / flag-domain / flag-consistency / duplicate / varname-format / label-length；label-length 本地无元数据故不执行）；按 FDA/PMDA/NMPA 市场裁剪；输出违规 JSON + Data Fitness Score（Reject-10/Error-3/Warning-1，单规则封顶 20，A/B/C/D 定级）。
+- `references/pinnacle21_validation_rules/{ADaM,SDTM,Define-XML}.json` + `README.md`：从 Pinnacle 21 / CDISC CORE 复制注入，自包含。
+- `tests/test_p21_check.py` 23 例全通过。
+
+### I-2 (P1-1 / P1-2 U4) · Define-XML v2.1 导出 + ADTTE 并入主引擎 + SDTM 输入预检
+- `scripts/define_xml.py`（P1-1）：导出 Define-XML v2.1（`def:Subclass` 区分 BDS/OCCDS；内置 ADAM 标签表 + 回退变量名；T1 自校验 OD0001/OD0022/DD0006）。`tests/test_define_xml.py` 12 例。
+- `scripts/adam_build.py`（U4）：ADTTE 并入主引擎 `--datasets ADTTE`，新增 `--validate` 钩子串联 P0-1（Reject 未清零退出码 2）。
+- `scripts/sdtm_preflight.py`（P1-2）：输入侧 SDTM 预检（缺失源 / SEQ 唯一 / ISO 日期 / 必填非空；规则执行 234/566，Reject 级阻断退出码 1）。`tests/test_sdtm_preflight.py` 11 例。
+
+### I-3 (P1-3) · 研究级验收报告
+- `scripts/study_report.py`：四段式验收报告（数据集统计 + 内部契约验收 + P21 校验 + EXECUTION BLOCKER 门控），复用 `rule_contract` 与 `p21_check`。`tests/test_study_report.py` 4 例。
+
+### I-4 · 规则注册表统一 / 血缘×规则挂接 / TCM 扩展 / 治理 / 文档同步
+- `scripts/build_rule_registry.py` + `references/rule_registry.json`（P2-1）：统一注册表（456 P21 + 30 内部契约，schema 参考 CDISC CORE YAML）。
+- `scripts/metadata_lineage.py`（P2-2，`.new` 替换）：变量节点挂接 P21 规则索引（schema 升 1.1）；域级适用 + 变量名 message 命中两级。
+- `spec/adam_spec_tcm.yaml` + `references/tcm-variables.md`（P2-3）：TCM 中医扩展包（SYNDTYPE/SYNDSCORE/SYNDEFF/TMHIST/FORMULACD + SYNDCHG）。
+- `scripts/refresh_p21_rules.py`（P3）：规则库增量刷新；默认只打印流程、绝不联网；显式 `--fetch` 本地复制并重新生成注册表（写保护时回退 `.new`）。
+- `references/core_oracle_divergence.md` + `tests/test_core_oracle.py`：与 CDISC CORE 的分歧登记簿（CORE 未安装则框架测试 skip，绝不进入运行时路径）。
+- 文档同步：`SKILL.md` / `AGENTS.md` / `README.md` / `README_zh-CN.md` / `references/units.md` / `CHANGELOG.md`（U4 / U6-Define-XML 状态修正 + 全量能力登记）。
+
+### 测试
+- 本轮新增 62 例（p21 23 / define_xml 12 / sdtm_preflight 11 / study_report 4 / core_oracle 6(2 skip) / refresh 6）；`tests/test_metadata_lineage.py` P2-2 无回归。
+- 注：`tests/test_spec_drive.py` 15 例在共享盘 UNC 路径（含 `$`）被 `spec_drive.py` 路径安全正则拦截，属环境 artifact，本地路径正常运行——与本轮改动无关。
+
 # CHANGELOG · ct-adam
 
 ## [0.4.4] — 2026-10-08 · 一手原文深读升级：三层自检 → 五级评测 + DAG 节点型提示 + QC Trace Tree（/ct-update 文献驱动落地）

@@ -3,7 +3,7 @@ slug: ct-adam
 displayName: Clinical Trial ADaM Builder / 临床试验Adam专家
 name: ct-adam
 cn_name: 临床试验Adam专家
-version: 0.5.0
+version: 0.6.0
 required_commands: [python]
 summary: 将合规 SDTM 推导为分析就绪的 ADaM 数据集（ADSL/BDS/OCCDS/ADTTE），含基线、变化、分析标志等推导变量，全链路可追溯；本地执行，保密数据不出域。
 license: MIT
@@ -125,6 +125,24 @@ python scripts/adam_build.py --sdtm out/sdtm --out out/adam
 
 # 事件级分析数据集：ADAE / ADLB / ADVS（可任意组合）
 python scripts/adam_build.py --sdtm out/sdtm --out out/adam --datasets ADSL,ADAE,ADLB,ADVS
+
+# §22.3 可复现性自检：重跑推导并与 out 目录现存 adam_*.csv 逐 cell 比对
+#   （检出差异退出码 1；envelope 写 --repro-report 指定路径）
+python scripts/adam_build.py --sdtm out/sdtm --out out/adam --datasets ADSL,ADAE,ADVS --repro-check --repro-report repro.json
+
+# §22.3 溯源接线（默认开启）：构建完成即产出 traceability.csv/json（监管可直读溯源汇总）
+#   --no-traceability 关闭；同轮自动写出 build_manifest.json（版本 pin + processDefinitionVersion）
+python scripts/adam_build.py --sdtm out/sdtm --out out/adam --datasets ADSL,ADVS   # 默认带溯源+manifest
+
+# §22.3 L5 语义断言集（记录级 A01 / 变量级 A02 / 业务规则级 A03–A10 / 锚点 spot-check）
+python scripts/adam_assert.py --dir out/adam --datasets ADSL,ADAE,ADVS \
+    --anchor "ADSL.rows==254" --anchor "ADVS.mean(AVAL)==70.5:tol=0.01"
+
+# §22.5 AI 生成建议裁决清单（AI 只产不判：产出强制 PENDING，人工 --adjudicate 裁决）
+python scripts/ai_suggestion_adjudicate.py --new ai_suggestions.json \
+    --target "ADSL.TRT01P" --suggestion "..." --basis "ADaMIG v1.1 §3.2 + rule_registry ADSL.001"
+python scripts/ai_suggestion_adjudicate.py --list ai_suggestions.json \
+    --adjudicate SUG-001:APPROVED --note "对照 SAP 确认" --adjudicator "reviewer.manual"
 
 # 仅预览推导概要（受试者数 / 各分析集人数 / 记录数 / PARAMCD 数）
 python scripts/adam_build.py --sdtm out/sdtm --out out/adam --datasets ADSL,ADAE --preview
@@ -298,10 +316,10 @@ python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新�
 
 **仍待补的缺口**：
 
-- **U5 TRACE/DERIVATION 元数据变量**：当前仅有 `SRCDOM`/`SRCSEQ` 溯源列 + 规格驱动输出的 `TRACE` 列；ADaMIG 要求的完整 traceability 变量待补齐。
-- **L2/L3 自检门控落地**（v0.4.3 蓝本，见 `references/sdtm_to_adam_validation_bench.md`）：L2 结构匹配 spec 门控（`--validate-structure`）与 L3 断言集按域配齐（对标 AI-201 5 域 13 断言基线）待实现。
+- **U5 TRACE/DERIVATION 元数据变量**：当前已有 `SRCDOM`/`SRCSEQ` 溯源列 + 规格驱动输出的 `TRACE` 列 + 构建后自动产出的 `traceability.csv/json` 监管可直读溯源汇总（v0.6.0 接线）；ADaMIG 要求的完整 traceability 变量（如 SRCDOM 扩展到全部 BDS 变量级）待逐域补齐。
+- **L2 结构门控**（`--validate-structure`）已落地；**L3/L5 断言集**已由 `adam_assert.py`（v0.6.0）落地：记录级 A01 / 变量级 A02 / 业务规则级 A03–A10 + 锚点 spot-check（蓝本 `sdtm_to_adam_validation_bench.md` §2 三分类 + GxP-Agent 浮点容差经验）；与 AI-201 5 域 13 断言基线的逐域对齐扩充待后续版本。
 
-**版本**：v0.5.0 ｜ **更新**：2026-10-17 ｜ **License**：MIT ｜ **档位**：C（本地·不出域）
+**版本**：v0.6.0 ｜ **更新**：2026-10-18 ｜ **License**：MIT ｜ **档位**：C（本地·不出域）
 
 ---
 
@@ -311,11 +329,11 @@ python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新�
 
 | §22 义务 | 适用项 | 本技能状态 |
 |---|---|---|
-| §22.1 歧义即停 HITL 闸门 | 生成前 gate、禁 AI 补全口径 | 🟢 已对齐——`AI_ADAM_GENERATION_DRAFT.md` 已绑定 §6.9 + §5（出站脱敏）；LLM 只出草稿、须标识 + 人工确认门 |
-| §22.2 确定性生成 + 固定 seed | 派生 ADaM（确定性） | 🔴 规划——ADaM 派生须确定性（同输入同输出）；若引入随机派生须固定 seed |
-| §22.3 三层 QC + LINEAGE + 可复现 | 结构/合规/跨域 + 溯源 | 🟡 部分——L2 结构门控（`--validate-structure`）+ L3 断言集待配齐（蓝本 `sdtm_to_adam_validation_bench.md`）；溯源已有 `SRCDOM/SRCSEQ` + `TRACE` 列 |
-| §22.4 标准工件版本 pin + CT 离线快照 | ADaMIG 版本 pin | 🔴 待补——须维护 `artifact_version_pin.schema.json` 清单（pin ADaMIG 版本 + adamct 包名） |
-| §22.5 ALCOA+ 审计 | basis + processDefinitionVersion | 🟡 规划——AI 草稿建议须落 `basis`（基于什么 spec/规则） |
-| §22.6 Control Mode | CM0–CM4 | 🟡 规划——草稿生成 CM3（人工确认），确定性派生 CM0 |
+| §22.1 歧义即停 HITL 闸门 | 生成前 gate、禁 AI 补全口径 | 🟢 已对齐——`AI_ADAM_GENERATION_DRAFT.md` 已绑定 §6.9 + §5（出站脱敏）；LLM 只出草稿、须标识 + 人工确认门；`ai_suggestion_adjudicate.py` 把草稿建议落成机器可审裁决清单（AI 产出强制 PENDING，禁止 AI 代判） |
+| §22.2 确定性生成 + 固定 seed | 派生 ADaM（确定性） | 🟢 已实现——Python 确定性引擎（同输入同输出，零随机源）；`--repro-check` 重跑 diff 自检闭环验证 |
+| §22.3 三层 QC + LINEAGE + 可复现 | 结构/合规/跨域 + 溯源 + 重生成 diff | 🟢 已实现——L2 结构门控（`--validate-structure`）+ L5 语义断言集（`adam_assert.py` A01–A10 + 锚点 spot-check）+ `--repro-check` 逐 cell 重生成 diff + `traceability.py` 构建后自动接线（溯源汇总监管可直读） |
+| §22.4 标准工件版本 pin + CT 离线快照 | ADaMIG 版本 pin | 🟢 已落地——`references/adam_version_pin.json`（ADaMIG v1.1 / adamct-2026-09-26 / Define-XML 2.1，对齐 ct-base `artifact_version_pin.schema.json`），构建时写入 `build_manifest.json` |
+| §22.5 ALCOA+ 审计 | basis + processDefinitionVersion | 🟢 已对齐——`build_manifest.json` 带 `processDefinitionVersion` 组合指纹（ct-adam@版本\|adamig@\|pin@）；AI 草稿建议落 `basis`（裁决清单强制字段，无 basis 校验报错） |
+| §22.6 Control Mode | CM0–CM4 | 🟢 已实现——确定性派生 CM0（引擎直跑）；草稿建议/Phase1 验证结果 CM3（人工确认门）；`llm_fallback.py` 边界清单定义 CM 升降条件 |
 
 **红线**：LLM 自由生成 ADaM 草稿可采纳但须标识 + 人工确认门（§6.9）；绝不让 LLM 直出监管 ADaM 且不经确认（§22.7）。

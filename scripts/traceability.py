@@ -49,7 +49,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 # 与 ct-base r_libs._SAFE_PATH_RE 同源，避免硬依赖
-_SAFE_PATH_RE = re.compile(r'^[A-Za-z0-9_./:\\\-]+$')
+_SAFE_PATH_RE = re.compile(r'^[A-Za-z0-9_./:\\$\-]+$')  # $: 放行 UNC 管理共享形态 (\\server\c$\...)
 
 # ---------------------------------------------------------------------------
 # 推导表达式表：rule_id -> 人类可读的推导表达式
@@ -159,35 +159,35 @@ def build_trace_rows(datasets):
                     'DATASET': dataset,
                     # ROW_NUM 一律存字符串：CSV 回读后全字段为 str，保持 CSV↔JSON 逐字段一致
                     'ROW_NUM': str(i),
-                    'USUBJID': (row.get('USUBJID') or '').strip(),
+                    'USUBJID': str(row.get('USUBJID') or '').strip(),
                     'VARIABLE': '',
                     'SRC_VARS': '[]',
                     'RULE_ID': '',
                     'RULE_LABEL': '',
                     'DERIVATION': f'[无溯源] {err}',
                     'DERIVATION_KNOWN': 'N',
-                    'SRCDOM': (row.get('SRCDOM') or '').strip(),
-                    'SRCSEQ': (row.get('SRCSEQ') or '').strip(),
-                    'TRACE_JSON': (row.get('TRACE') or '').strip(),
+                    'SRCDOM': str(row.get('SRCDOM') or '').strip(),
+                    'SRCSEQ': str(row.get('SRCSEQ') or '').strip(),
+                    'TRACE_JSON': str(row.get('TRACE') or '').strip(),
                 })
                 continue
 
-            rule_id = (trace_obj.get('rule_id') or '').strip()
+            rule_id = str(trace_obj.get('rule_id') or '').strip()
             src_vars = _split_vars(trace_obj.get('src_vars'))
             expr = RULE_EXPR.get(rule_id, '')
             out.append({
                 'DATASET': dataset,
                 'ROW_NUM': str(i),
-                'USUBJID': (row.get('USUBJID') or '').strip(),
+                'USUBJID': str(row.get('USUBJID') or '').strip(),
                 'VARIABLE': ';'.join(src_vars),
                 'SRC_VARS': json.dumps(src_vars, ensure_ascii=False),
                 'RULE_ID': rule_id,
-                'RULE_LABEL': (trace_obj.get('rule_label') or '').strip(),
+                'RULE_LABEL': str(trace_obj.get('rule_label') or '').strip(),
                 'DERIVATION': expr if expr else f'[未登记] RULE_EXPR 中无 {rule_id} 的表达式',
                 'DERIVATION_KNOWN': 'Y' if expr else 'N',
-                'SRCDOM': (row.get('SRCDOM') or '').strip(),
-                'SRCSEQ': (row.get('SRCSEQ') or '').strip(),
-                'TRACE_JSON': (row.get('TRACE') or '').strip(),
+                'SRCDOM': str(row.get('SRCDOM') or '').strip(),
+                'SRCSEQ': str(row.get('SRCSEQ') or '').strip(),
+                'TRACE_JSON': str(row.get('TRACE') or '').strip(),
             })
     return out
 
