@@ -3,7 +3,7 @@ slug: ct-adam
 displayName: Clinical Trial ADaM Builder / 临床试验Adam专家
 name: ct-adam
 cn_name: 临床试验Adam专家
-version: 0.6.0
+version: 0.7.0
 required_commands: [python]
 summary: 将合规 SDTM 推导为分析就绪的 ADaM 数据集（ADSL/BDS/OCCDS/ADTTE），含基线、变化、分析标志等推导变量，全链路可追溯；本地执行，保密数据不出域。
 license: MIT
@@ -27,7 +27,7 @@ metadata:
 permissions:
   scope: "user-space-only"
   network: "none"
-  network_note: "C 档涉密技能：默认零联网。安装 R 包须经用户显式 --install 且只在本地 CRAN 镜像进行；不向任何外部服务发送数据。"
+  network_note: "B 档涉密技能：默认零联网。安装 R 包须经用户显式 --install 且只在本地 CRAN 镜像进行；不向任何外部服务发送数据。"
   filesystem: "reads compliant SDTM from the current working directory; writes compliant .csv / .xpt / traceability metadata to a user-specified output directory; otherwise read-only"
   data: "local-only — subject-level confidential data is processed entirely on the local machine and never transmitted"
 
@@ -35,9 +35,19 @@ permissions:
 
 # Clinical Trial ADaM Builder
 
-> **🛡️ C 档红线**：本技能处理**受试者级保密数据**，全程本地、数据不出域；默认 `network: none`。
+> **🛡️ B 档红线**：本技能处理**受试者级保密数据**，全程本地、数据不出域；默认 `network: none`。
 >
-> **✅ 真实实现（v0.3.0）**：默认用**确定性 Python 推导引擎**（`scripts/adam_build.py`，零依赖、可复现、含回归测试 `tests/test_adam.py`），从 SDTM 推导标准 **ADSL（U2）** 与 **ADAE / ADLB / ADVS（U3，OCCDS + BDS）**。可选 admiral R 引擎见 `scripts/templates/adam_basic.R`（需安装 admiral，提供专科扩展与严格 CDISC 校验）。
+> **✅ 真实实现（v0.6.0）**：默认用**确定性 Python 推导引擎**（`scripts/adam_build.py`，零依赖、可复现、含回归测试 `tests/test_adam.py`），从 SDTM 推导标准 **ADSL（U2）** 与 **ADAE / ADLB / ADVS（U3，OCCDS + BDS）**。可选 admiral R 引擎见 `scripts/templates/adam_basic.R`（需安装 admiral，提供专科扩展与严格 CDISC 校验）。
+
+> **🔁 跨轮连续性**：家族标准见 `ct-base/references/continuity.md`（模式 A 轻量）。多轮构建 / 修订下，前轮的 SDTM 输入、输出目录、已产数据集与 spec 版本必须可定位。
+
+每次操作后**回显对象块**：
+
+```
+## 当前对象：input=<sdtm_dir> | output=<out/adam> | datasets=<ADSL,ADLB> | spec=<adam_spec*.yaml> | issues=<N>
+```
+
+追问时 LLM **必须读取对话中最近一个对象块，只改变化字段**（如只补一个数据集），其余原样继承。
 
 ## Language
 
@@ -47,10 +57,10 @@ permissions:
 ## 1. 定位与档位
 
 - **生命周期阶段**：⑤/⑥（SDTM → ADaM 推导，是 ⑥ 统计分析的直接数据底座）。
-- **档位**：**C** —— 处理受试者级保密数据，本地。
+- **档位**：**B** —— 处理受试者级保密数据，本地。
 - **边界**：`ct-sdtm` 做「标准化」，本技能做「分析化」。你分析 ADaM，不分析 SDTM。
 
-## 2. 安全模型（C 档，最高优先级）
+## 2. 安全模型（B 档，最高优先级）
 
 | 行为 | 说明 |
 |---|---|
@@ -69,7 +79,7 @@ permissions:
 > 用的就是确定性 Python/pandas Generator——「确定性优先」是正确路线，LLM 只在复杂场景介入。
 
 **原则**：本地确定性引擎覆盖全部已知标准推导；LLM / 专家判断仅作**受控兜底**，须由人工或
-受信 agent 显式授权后才执行。ct-adam 是 **C 档涉密技能（network: none）**，任何兜底入口
+受信 agent 显式授权后才执行。ct-adam 是 **B 档涉密技能（network: none）**，任何兜底入口
 **绝不发起外部联网调用**，涉密数据不得离域。
 
 **确定性优先（直接走 `adam_build` 引擎，零联网）**：
@@ -192,7 +202,7 @@ python scripts/rule_contract.py --contract references/adam_rule_contracts.yaml -
 python scripts/rule_contract.py --contract references/adam_rule_contracts.yaml --adam-dir out/adam
 
 # 确定性优先 / LLM 受控兜底（K3 · PharmaSUG 2026 AI-278 §五）
-#   把「何时走确定性引擎、何时才需 LLM/专家」显式化为边界清单与受控入口（C 档红线：
+#   把「何时走确定性引擎、何时才需 LLM/专家」显式化为边界清单与受控入口（B 档红线：
 #   绝不发起外部联网调用）。
 python scripts/llm_fallback.py --classify "从合规 SDTM 派生 ADSL 的安全集与分析集标志"
 python scripts/llm_fallback.py --classify "根据研究者自由文本叙述定义一个新的复合终点"
@@ -214,7 +224,7 @@ python scripts/metadata_lineage.py --upstream "ADLB.CHG" --out out/upstream_chg.
 
 # ─────────────────────────────────────────────────────────────
 # 质量门控与递交合规（I-1~I-4 · Pinnacle 21 校验 / Define-XML / 规则注册表 / 治理）
-# 全部纯 Python、零依赖、零联网（C 档红线）；P21 规则为本地静态只读快照。
+# 全部纯 Python、零依赖、零联网（B 档红线）；P21 规则为本地静态只读快照。
 # ─────────────────────────────────────────────────────────────
 
 # P0-1 / P0-2 · Pinnacle 21 ADaM 校验引擎 + Data Fitness Score
@@ -228,7 +238,7 @@ python scripts/p21_check.py --adam-dir out/adam --market all --out out/p21_all.j
 # Q2 · CDISC CORE 官方规则校验（可选外置轨，v0.5.0 新增）
 #   官方开源规则引擎真跑 ADaMIG 规则（仓库自带 605 条开源 AD 规则，规则 ID ADxxxx）。
 #   wrapper 纯 stdlib 零硬依赖：CORE 缺失降级 [TBC] + exit 3，不阻断主流程。
-#   validate 走本地缓存全程离线（C 档）；联网仅在维护操作 update-cache（密钥经
+#   validate 走本地缓存全程离线（B 档）；联网仅在维护操作 update-cache（密钥经
 #   ct-base/config/secrets/dpapi_secret.py 解密注入，不落盘）。
 python scripts/core_validate.py --adam-dir out/xpt --define-xml out/define.xml \
     --out out/core_report          # 命中 issue 退出码 2；--check-only 探测可用性
@@ -319,7 +329,7 @@ python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新�
 - **U5 TRACE/DERIVATION 元数据变量**：当前已有 `SRCDOM`/`SRCSEQ` 溯源列 + 规格驱动输出的 `TRACE` 列 + 构建后自动产出的 `traceability.csv/json` 监管可直读溯源汇总（v0.6.0 接线）；ADaMIG 要求的完整 traceability 变量（如 SRCDOM 扩展到全部 BDS 变量级）待逐域补齐。
 - **L2 结构门控**（`--validate-structure`）已落地；**L3/L5 断言集**已由 `adam_assert.py`（v0.6.0）落地：记录级 A01 / 变量级 A02 / 业务规则级 A03–A10 + 锚点 spot-check（蓝本 `sdtm_to_adam_validation_bench.md` §2 三分类 + GxP-Agent 浮点容差经验）；与 AI-201 5 域 13 断言基线的逐域对齐扩充待后续版本。
 
-**版本**：v0.6.0 ｜ **更新**：2026-10-18 ｜ **License**：MIT ｜ **档位**：C（本地·不出域）
+**版本**：v0.7.0 ｜ **更新**：2026-10-18 ｜ **License**：MIT ｜ **档位**：B（本地·不出域）
 
 ---
 
@@ -335,5 +345,10 @@ python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新�
 | §22.4 标准工件版本 pin + CT 离线快照 | ADaMIG 版本 pin | 🟢 已落地——`references/adam_version_pin.json`（ADaMIG v1.1 / adamct-2026-09-26 / Define-XML 2.1，对齐 ct-base `artifact_version_pin.schema.json`），构建时写入 `build_manifest.json` |
 | §22.5 ALCOA+ 审计 | basis + processDefinitionVersion | 🟢 已对齐——`build_manifest.json` 带 `processDefinitionVersion` 组合指纹（ct-adam@版本\|adamig@\|pin@）；AI 草稿建议落 `basis`（裁决清单强制字段，无 basis 校验报错） |
 | §22.6 Control Mode | CM0–CM4 | 🟢 已实现——确定性派生 CM0（引擎直跑）；草稿建议/Phase1 验证结果 CM3（人工确认门）；`llm_fallback.py` 边界清单定义 CM 升降条件 |
+| §22.10 独立 QC 操作隔离 + 规格出发 | QC 侧禁访问生产程序/日志；禁照生产代码倒推 | 🟡 规范已对齐——Phase1 验证结果走人工确认门；🔴 引擎层须补：AI QC 路径与生产派生路径的实例隔离（QC 仅见 spec），对齐 PharmaSUG 2026 AI-201 |
+| §22.11 结构 + 列级值双层验收 | L1 结构 / L2 列级值 / L3 语义断言 | 🟡 部分——`--validate-structure`（L1）+ `--repro-check` 逐 cell diff（L2）+ `adam_assert.py` A01–A10（L3）三层已存在；🔴 `study_report.py` 须把「列级值匹配率」从内部指标升为验收报告必填项 |
+| §22.12 QC Trace Tree 前置 | 生成前四元组审计 | 🔴 规划——AI 派生/QC 代码生成前先出 Trace Tree；ADSL（变量复杂度最高）先行试点，与 §22.13 路由联动 |
+| §22.13 复杂度路由 Decision Router | 按域/规格复杂度分级 | 🟡 立即可用——AI-201 实证 **ADSL 因变量复杂度更高被路由至加强审核**；照搬范式：ADSL/derivation 复杂域默认「AI 生成 + 加强人审」，BDS 类简单域可全自动；路由决策写入 `build_manifest.json` |
+| §22.14 自动 Code Review SOP 前置 | 生成代码先过 SOP 扫描 | 🔴 规划——入人工审前自动 SOP 扫描（编程规范/数据泄漏/结构完整性），高危一票阻断 |
 
 **红线**：LLM 自由生成 ADaM 草稿可采纳但须标识 + 人工确认门（§6.9）；绝不让 LLM 直出监管 ADaM 且不经确认（§22.7）。

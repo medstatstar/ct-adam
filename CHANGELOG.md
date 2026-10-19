@@ -1,3 +1,89 @@
+## 0.7.0 — 2026-10-19 · §22.10–§22.14 独立 QC 族适配（规范层对齐）
+
+- **§22.10**：AI QC 路径与生产派生路径实例隔离规划（QC 仅见 spec）——Phase1 人工确认门已存在，隔离层待补。
+- **§22.11**：三层已有（`--validate-structure` L1 / `--repro-check` L2 / `adam_assert.py` L3）；`study_report.py` 须把列级值匹配率升为必填项。
+- **§22.12**：Trace Tree 前置规划，**ADSL 先行试点**（变量复杂度最高）。
+- **§22.13**：照搬 AI-201 实证范式——**ADSL/derivation 复杂域默认「AI 生成+加强人审」**，BDS 类简单域可全自动；路由决策写入 `build_manifest.json`。
+- **§22.14**：自动 SOP 扫描前置规划（高危一票阻断）。
+- 证据与规范原文：`ct-base/references/qc_independence_pharmasug2026.md` + `ct-base/docs/13-ai-generation-governance.md`。
+
+## [Unreleased] · 工作台能力卡交互 + 展示层残漏清扫 + 档位体系更正（C/D → A/B）
+
+- **档位体系更正（用户指出 C/D 档已废止，全库仅 A/B 两档，本技能为 B 档）**：SKILL.md（9 处，含 `档位：C` → `档位：B` ×2）/ AGENTS.md（8 处；标题版本号 0.4.5 → v0.6.0，对齐 SKILL.md）/ README_zh-CN.md / references ×4 / scripts ×14（21 处）/ tests ×3（4 处），共 50 处「C 档」→「B 档」；英文 C-tier → B-tier。`llm_fallback.py` 的 guardrail 断言串同步改为「B 档红线」（`tests/test_llm_fallback.py` 断言同改，测试通过）。ct-sdtm（34 处）、ct-base（13 处）、ct-advisor coze 适配器（4 处，旧「B 档 = 公开检索」按新体系翻转为 A 档）同轮清理，全库 C/D 档引用清零。
+- 复查补清（同轮第二遍）：开发残留快照与补丁脚本 21 文件 74 处（_archive/AI_ADAM_GENERATION_DRAFT.md ×2、workbench/_preview2~9/ ×6、workbench/__* 补丁/校验脚本 ×14），属非 live 残留、不计入 live 计数；live 文件无新增漏网。
+
+- **远端调用入口统一（2026-10-18）**：ADaM 的远端计算通道代码（adam_engine / scripts/adam 闭包 / references/adam）并入 ct-sdtm 的 coze 统一镜像（`adapters/coze/`，skill=adam），本地 `AdamBackend`（`adapters/coze_client.py`）共用 SdtmBackend 的传输/授权/脱敏/降级语义；ct-adam 不再单独部署 coze 后端。
+
+- **页脚文字顺序调整（用户反馈"版本号直接放在技能名称后面"）**：`#wb-footer` 由
+  「ct-adam 工作台 · 基于 ct-base 标准框架构建 · v0.6.0」（版本号句尾）改为
+  「ct-adam 工作台 v0.6.0 · 基于 ct-base 标准框架构建」（版本号紧随技能名）；
+  applyI18n() 拼接改为 `CFG.skill + ' ' + workbench + ' v'+CFG.version + ' · ' + builtOn`，
+  CFG.version 缺失时省略 v 段；中英文同步（en: ct-adam Workbench v0.6.0 · built on
+  ct-base standard framework）。同步 ct-base 规范侧：`references/workbench_ui.md`
+  §5.2 新增「页脚文字顺序」条款（版本号紧随技能名、禁止句尾旧式），
+  `workbench/workbench.template.html` 页脚处加顺序规范注释（范本传播）。
+- **能力卡交互改造（用户提议）**：首页 7 张核心能力卡默认只显示标题 + 概述，保持紧凑；
+  明细项（3–5 条/卡）改为单击卡片标题或「展开详情 · N 项」按钮就地展开/收起，
+  chevron 图标随状态旋转，aria-expanded 同步；中英文标签走 i18n
+  （capMore / capLess / capItems / capHint）。构建页两个选项 chip（串联合规校验 /
+  全部数据集）同步补 i18n（optVal / optAll），修复 EN 界面下选项区裸奔中文的问题。
+- **卡片放大至类 SDTM 规格（用户反馈"卡片太小，参考 SDTM"）**：能力卡网格
+  minmax(264→280px,1fr)、内边距 14→16px、标题 14→14.5px（均对齐 ct-sdtm
+  `.wb-cap-grid` / `.wb-cap`）；卡片改 flex 纵向布局 + min-height:220px 撑成近
+  正方形，收起态「展开详情」按钮 margin-top:auto 钉底、展开态恢复自然流；
+  展开按钮按用户要求去掉「· N 项」计数（capItems 键移除，i18n 83/83 对齐）。
+- **卡片观感再对齐 SDTM（用户反馈"SDTM 的卡片明显更长，参考着修改"）**：分析 ct-sdtm
+  `.wb-cap` 实际结构——其高度靠 desc + 2–4 条明细全展示自然撑起（无 min-height），
+  而 ct-adam 收起态仅标题 + 概述 + 按钮、靠 min-height 硬撑，故显空且矮。改为默认
+  露出每卡前 2 条明细（内容饱满、自然增高），剩余 1–3 条收入 `.cap-items` 展开区，
+  「展开更多」按钮移至展开区之后（收起态 margin-top:auto 钉底、展开态自然跟随）；
+  min-height 220→240px 保底，desc 下距 8→10px、li 间距 3→4px 微对齐 SDTM 密度；
+  按钮文案随语义调整为「展开更多 / 收起」（en: Show more / Show less），capHint
+  改「单击展开更多明细」。headless 冒烟 42/42（每卡 shown/rest 条数 ×7 卡 ×2 项 +
+  toggleCap 行为 ×4 + i18n 值 ×2 + CSS 规格 ×4 + 计数文案清除 ×7）。
+- **展示层残漏清扫（承接 ct-base §6.3 条款①/②，前几轮遗漏项）**：按既定禁令再做一轮
+  全量扫描，修复 7 处用户可见层内部信息暴露——① 血缘卡 `--impact / --upstream` CLI 旗标
+  →「影响分析 / 上游溯源」；② 预检卡 `check_missing_source` 等 4 个内部检查函数名 →
+  中文功能名（desc 同步改写为门控语义）；③ 血缘卡 `p21_rules 挂接` 内部规则库文件名 →
+  「合规规则挂接」；④ 产出清单 `rule_registry.json` 内部引擎数据文件名 →
+  「规则注册表（JSON）」；⑤ 示例会话 `core_oracle_divergence.md` 内部参考文档名 →
+  「内置分歧登记册」；⑥ 示例会话 `（--datasets ADTTE 正常产出）` CLI 片段 →
+  「按常规数据集构建即可产出」；⑦ 构建页 chip `--datasets 全部` →「全部数据集」。
+  保留项经复核属用户侧交付物或公开格式契约：`adam_<ds>.csv/xpt`、`define.xml`、
+  `traceability.csv`、`change_impact.csv`、`tcm_variables.csv`、`spec/adam_spec_tcm.yaml`
+  及 TCM YAML schema 键（adsl_extensions/bds_derivations/aligns_with）。
+- **回归**：embed==config 一致；node --check 通过；i18n zh/en 84 键对齐；泄漏模式扫描
+  0 命中（仅余 CSS 自定义属性 `--p` 与 ODM 标准命名空间两处良性误报）；headless 冒烟
+  14/14 通过（渲染结构 ×10 + 展开/收起行为 ×4）。
+
+## [Unreleased] · Logo 按 ct-base §12 两档规范重构（B 档深橙，对齐 ct-sdtm）
+
+- **归位 B 档主色**：原 `#F08C00`（自称"C 档橙"，ct-base §12 两档表无此档）→ B 档深橙
+  `#E8770B`；方框描边 `#FBE0B8` → `#FBE2BC`；投影 flood 同步换档。ct-adam 输入为涉密
+  SDTM，按 §11 归 B 档，与流水线上游 ct-sdtm 同色，画廊分组（B 档·输入涉密）一致。
+- **中央图形重设计（§12.2 铁律）**：废弃 0.8px 细线稿三小表 + 2.5px 细箭头的旧构图，改为
+  「SDTM 标准表（稍收 56×18：3.5px 粗框 + 实心橙表头 + 白色列刻度 + 4列×2行 mint 网格
+  #9FE1CB）→ 箭头 fx 圆圈推导符号 → ADaM 实心块（尽量放大贴边 84×28，白字 19px）」——
+  主色全部落在 ≥3px 粗描边 / 实心大图形上；配色与 ct-sdtm 同构（实心表头 + mint 网格），
+  形成 RAW→SDTM→ADaM 流水线视觉连续体。ADaM 块宽 84 为方框内最大安全宽（避让 rx=20
+  圆角），宽于 SDTM 表 50%，表"分析就绪、变量扩展"。
+- **推导符号 = 箭头嵌 fx 圆圈（用户定稿）**：参考最初概念稿的 fx 推导节点——向下箭头
+  （加粗靛蓝茎 4px + 实心三角）中嵌 fx 节点圆；fx 即函数式派生（admiral 推导的本质），
+  圆为派生节点、箭头继承变换指向语义。注 1：圆圈经两轮调整——初版同色大圆（r6）吞
+  箭形，用户反馈"箭头看不出来了"后，改为白底 + 靛蓝描边小圆（r4.5→r5，异色节点浮于箭上），
+  fx 白字改靛蓝字（6px→7px Arial Black 900），箭茎同步加粗至 4px，箭形恢复可读。注 2：曾按"糖果形
+  （上圆下尖 path 合体）"实现一版，用户否决后改回「箭头 + 中嵌圆圈」结构。
+- **推导符号用变换语义靛蓝 `#3A5BC7`**（用户指定，同 ct-sdtm 的 RAW→SDTM 箭头）：
+  「靛蓝 = 推导变换步骤」成为跨技能流水线语义色，与档位主色（橙）分工明确。
+- **原稿概念评估结论**（用户提供最早概念稿：横流向 + fx 节点 + 锁徽标）：锁徽标与横向
+  流向经评估不采纳（锁语义易误读、横向与 ct-sdtm 构图雷同且方框内被迫缩小）；fx 节点
+  经用户确认以"与箭头合并"形式并入终版。
+- **触点同步（单一事实来源）**：`assets/icon.svg` 重设计 → PNG 重导出（4x=416 / 8x=832，
+  §12.3）→ `workbench/icon.svg`、`ct-base/assets/pending-icons/ct-adam.svg`（画廊副本）
+  MD5 同步一致；`workbench/workbench.html` 内联手抄副本重建为源文件逐字完整拷贝——
+  修复旧内联版三处漂移：丢投影 filter、丢文字同色描边参数、文字基线下移 12px
+  （y=25/37 → 13/25）。README 两份（§12.4）引用 assets/icon.svg，自动生效。
+
 ## 0.6.0 (2026-10-18) · §22 AI 生成资产治理全量落地（CDISC 2026 源码深挖 P0/P1）
 
 来源：CDISC 2026 AI Challenge 唯一开源投稿（Appsilon cdisc-case-1 + Mediforce）源码深挖
@@ -235,3 +321,22 @@
 
 ## [Unreleased] 模板 API 回填（R 包联调验证）
 - scripts/templates/ct-adam_basic.R：将联调 harness（8/8 PASS）验证过的真实 pharmaverse API 回填，修正静态模板中与真实包不一致的写法（如 admiral::vars→rlang::exprs、officer 写出用 print 泛型、datasetjson 两步构造、mmrm::fit_mmrm 公式与 weights、haven::write_xpt 多域导出等）。
+
+## [Unreleased] · Web 层热控四项实锤缺陷修复（2026-10-19 复查 · ct-advisor 同缺陷同步）
+
+- **拒绝短路契约缺陷（最严重，测试全绿掩盖）**：`_guard` / `_json_body_cap` 的拒绝路径写作 `return self._send_json(429/413, …)`，而 `_send_json` 返回 `None` → 调用方 `if r is not None: return` **永不触发** → 429 已发出后请求仍继续处理：`/api/bug-report` 继续落盘、`/api/coze` 继续转发扣子（**烧额度**）、同一连接写出两个响应。原有测试只断言首个响应码=429 故被掩盖。修复：拒绝路径改为「先发响应、再 `return True` 哨兵」，调用方 `if r: return` 显式短路（ct-advisor 代理同一缺陷同步修复——其 `/api/clarify` 被拒后仍会起本地子进程）。
+- **keep-alive 连接污染**：拒绝路径在读取请求体之前返回，未读 body 残留在 socket，被下一条请求行解析（实测日志 `400 Bad request syntax ('{"description":"t"}')`）——真实浏览器复用连接时下一个请求会错位收 400。修复：拒绝即 `self.close_connection = True` + 响应带 `Connection: close` 头（不 drain body——drain 本身是 DoS 面）。
+- **转发 URL 双拼 `/run/run` 全量 404（带鉴权探针实锤）**：`COZE_BASE` 默认值为完整端点 `https://ct-sdtm.coze.site/run`（与 ct-sdtm `coze_token_embedded.get_endpoint()` 同语义），转发时又拼 `"/run"` → `https://ct-sdtm.coze.site/run/run`。实测：`POST /run`（Bearer）→ `{"status":"ok","skill":"adam",…6 数据集}`；`POST /run/run` → `{"detail":"Not Found"}` 404。修复：`forward_to_coze` 不再拼路径，直接转发 `COZE_BASE`。
+- **token 回退路径错误（401 Missing authorization header）**：`_load_coze_token` 回退 import 把 `SKILLS_ROOT/ct-sdtm` 加入 sys.path，但 `coze_token_embedded.py` 实际位于 `ct-sdtm/adapters/` → import 失败静默降级为无 token → 全量 401。修复为 `ct-sdtm/adapters`。
+- **测试**：`tests/test_webguard_proxy.py` 29→44 全绿——Part A 新增 URL/token 回归（不触网捕获 `forward_to_coze` 目标 URL=完整端点、Bearer 注入生效）；Part D 新增拒绝短路回归（猴补 `forward_to_coze`/`append_bug_report` 计数，断言 429/413 后零落盘、零扣子转发；http.client 复用连接验证 `Connection: close` 且无 400 污染）。**反向验证**：猴补回旧契约（拒绝也返回 None）后 Part D 4 个断言挂——证明回归测试有效。**e2e 实测**：真起代理 `POST /api/coze`（adam_list_datasets）→ 0.42s 返回 `status:ok` + run_id，遥测以 `workbench:compute/allow` 落 antiscrape 管线。ct-advisor 同套测试 33→47 全绿。
+
+## [Unreleased] · Web 层热控（ct-base §9 B 档落地 · 扣子后端零改动）
+
+- **Web 层防攻击/爬取（2026-10-19，用户指令：只做前端层，不碰共用扣子后端）**：新增 `workbench/ct-adam-proxy.py`（B 档 webguard，与 ct-advisor 同一套机制）：托管静态工作台 + 统一入口 `POST /api/coze` 同源转发共享后端（`ct-sdtm.coze.site/run`，Bearer 服务端注入：env `CT_ADAM_COZE_TOKEN` > `CTSDTM_COZE_TOKEN` > best-effort 引用 ct-sdtm 内嵌凭据库，浏览器不持 token）。六件套：端点分级限速（compute 10/60s 软·20 硬·IP 天花板 120；misc 30；static 300）/ 双维限速（`ct_wb_sid` httpOnly 会话桶为主 + pseudoid IP 聚合天花板，NAT 正解）/ compute 减速返回（tarpit `min(1s·2^(n-1),30s)`，转发前执行省额度）/ 并发闸（全局 8 + 每 IP 2）/ JSON 10MB 上限（doc_context 豁免）/ handler 30s 超时反 slowloris；另：CORS 收紧同源回显、拒止表与 Coze 层共享（跨技能 import ct-advisor antiscrape，同 salt 同 controltbl）、遥测复用 antiscrape 管线、`CT_WEBGUARD=0` 一键旁路。
+- **前端最小改动**：`workbench.html` 新增 `cozeEndpoint()` 解析器（config 显式端点优先；http(s) 托管环境缺省同源 `/api/coze`；`file://` 本地直开保持纯本地校验原行为）；`cozeEnabled`/`cozeBarHtml`/`vCozeStatus`/`CozeAdam.post` 改走该解析器。
+- **测试**：`tests/test_webguard_proxy.py` 23/23 全绿（模块级 18 + 真实 HTTP 5）；本地冒烟（静态 200 / 路径穿越 404 / health 状态）通过。本地无 `coze_workload_identity` 时拒止表飞书链路 graceful 降级（内存表仍生效）。
+
+## [Unreleased] · Web 层拒绝响应信息泄露收敛（§20.18.4 拒绝响应统一载体）
+
+- **`workbench/ct-adam-proxy.py`（2026-10-19）**：同 ct-advisor 口径——429 响应体统一固定载体（去 reason/retry_after 键，Retry-After 仅 HTTP 头）；500/502 不回显异常文本，通用错误体 + 服务端 stderr 日志（新增 `_srv_log`）。
+- **测试**：`tests/test_webguard_proxy.py` 新增 Part C（静态扫描 + HTTP 实测），23→29 全绿。
