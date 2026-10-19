@@ -1,3 +1,10 @@
+## 0.8.0 — 2026-10-19 · Trace Tree schema 固化 + 路由特征最小集 + §22.18–§22.21
+
+- **§22.12 增补**：Trace Tree schema 采用 AI-201 附录 D 八字段（variable_name / spec_ref / source_data / logic_steps / edge_cases 含 FLAGGED / ambiguities / verify_criteria / complexity）；三步工序「出树即 STOP→人审→从已批准树生成代码且注释回链节点」；ADSL 先行试点。
+- **§22.13 增补**：路由特征最小集——逐变量计数之外必含 LOCF / 访视窗 / 插补规则（AI-201 ADADAS 误路由实证：97.1% 最低匹配却走全 AI 路由）；阈值须用留出错误集校准。
+- **新增义务行**：§22.18 就绪度 Gate（Define-XML 派生前）、§22.19 读答案即泄漏（`--repro-check` 禁以生产输出反推）、§22.20 规则基线（CL-002/003 顺序规则与既有 A01–A10 断言合并去重，追溯 100%）、§22.21 study_report 失配三类归因（均值不失真，双峰分布按域分层）。
+- 深度依据：`ct-base/references/qc_ai201_deep_analysis.md`。
+
 ## 0.7.0 — 2026-10-19 · §22.10–§22.14 独立 QC 族适配（规范层对齐）
 
 - **§22.10**：AI QC 路径与生产派生路径实例隔离规划（QC 仅见 spec）——Phase1 人工确认门已存在，隔离层待补。

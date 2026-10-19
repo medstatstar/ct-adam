@@ -3,7 +3,7 @@ slug: ct-adam
 displayName: Clinical Trial ADaM Builder / 临床试验Adam专家
 name: ct-adam
 cn_name: 临床试验Adam专家
-version: 0.7.0
+version: 0.8.0
 required_commands: [python]
 summary: 将合规 SDTM 推导为分析就绪的 ADaM 数据集（ADSL/BDS/OCCDS/ADTTE），含基线、变化、分析标志等推导变量，全链路可追溯；本地执行，保密数据不出域。
 license: MIT
@@ -347,8 +347,12 @@ python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新�
 | §22.6 Control Mode | CM0–CM4 | 🟢 已实现——确定性派生 CM0（引擎直跑）；草稿建议/Phase1 验证结果 CM3（人工确认门）；`llm_fallback.py` 边界清单定义 CM 升降条件 |
 | §22.10 独立 QC 操作隔离 + 规格出发 | QC 侧禁访问生产程序/日志；禁照生产代码倒推 | 🟡 规范已对齐——Phase1 验证结果走人工确认门；🔴 引擎层须补：AI QC 路径与生产派生路径的实例隔离（QC 仅见 spec），对齐 PharmaSUG 2026 AI-201 |
 | §22.11 结构 + 列级值双层验收 | L1 结构 / L2 列级值 / L3 语义断言 | 🟡 部分——`--validate-structure`（L1）+ `--repro-check` 逐 cell diff（L2）+ `adam_assert.py` A01–A10（L3）三层已存在；🔴 `study_report.py` 须把「列级值匹配率」从内部指标升为验收报告必填项 |
-| §22.12 QC Trace Tree 前置 | 生成前四元组审计 | 🔴 规划——AI 派生/QC 代码生成前先出 Trace Tree；ADSL（变量复杂度最高）先行试点，与 §22.13 路由联动 |
-| §22.13 复杂度路由 Decision Router | 按域/规格复杂度分级 | 🟡 立即可用——AI-201 实证 **ADSL 因变量复杂度更高被路由至加强审核**；照搬范式：ADSL/derivation 复杂域默认「AI 生成 + 加强人审」，BDS 类简单域可全自动；路由决策写入 `build_manifest.json` |
+| §22.12 QC Trace Tree 前置 | 生成前四元组审计 | 🔴 规划——AI 派生/QC 代码生成前先出 Trace Tree；**schema 采用 AI-201 附录 D**（variable_name / spec_ref / source_data / logic_steps / edge_cases 含 FLAGGED / ambiguities / verify_criteria / complexity），三步工序：出树即 STOP→人审→从已批准树生成代码且注释回链节点；ADSL（变量复杂度最高）先行试点，与 §22.13 路由联动；深度依据 `ct-base/references/qc_ai201_deep_analysis.md` |
+| §22.13 复杂度路由 Decision Router | 按域/规格复杂度分级 | 🟡 立即可用——AI-201 实证 **ADSL 因变量复杂度更高被路由至加强审核**；照搬范式：ADSL/derivation 复杂域默认「AI 生成 + 加强人审」，BDS 类简单域可全自动；**路由特征最小集**：逐变量计数之外必含 LOCF/访视窗/插补规则（AI-201 ADADAS 误路由实证：97.1% 最低却全 AI 路由——阈值须用留出错误集校准）；路由决策写入 `build_manifest.json` |
 | §22.14 自动 Code Review SOP 前置 | 生成代码先过 SOP 扫描 | 🔴 规划——入人工审前自动 SOP 扫描（编程规范/数据泄漏/结构完整性），高危一票阻断 |
+| §22.18 规格就绪度 Gate | 六项评分 + 退回规格作者 | 🔴 规划——ADaM 规格 / Define-XML 派生前六项就绪度评分，缺项拒绝生成并退回规格作者；与 define.xml 未定型前置拒绝衔接（§22.18） |
+| §22.19 读答案即泄漏 | repro-check 禁反推 | 🔴 规划——`--repro-check` 对齐全流程禁以生产输出为答案反推参数；派生缺口径时 FLAG 交人，禁止"从数据里已有信息推断"（§22.19；AI-201 CL-005 实证） |
+| §22.20 SOP 规则基线 + 100% 追溯 | 最小规则集 + 全量追溯 | 🔴 规划——移植 AI-201 附录 B 规则集（重点 CL-002 CHG 先于 BASE = CRIT / CL-003 先于 TRTEMFL = CRIT，与既有 A01–A10 断言集合并去重）；`traceability.py` 派生↔规格覆盖率须 100% |
+| §22.21 失配三类归因 | study_report 定根因 | 🔴 规划——`study_report.py` 失配 / 低匹配变量按三类归因（规格歧义附位置 / 引擎缺陷附复现 / 数据问题）；均值不失真——ADADAS 式双峰分布按域分层报告（呼应 §22.17） |
 
 **红线**：LLM 自由生成 ADaM 草稿可采纳但须标识 + 人工确认门（§6.9）；绝不让 LLM 直出监管 ADaM 且不经确认（§22.7）。
