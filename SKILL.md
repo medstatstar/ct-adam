@@ -3,7 +3,7 @@ slug: ct-adam
 displayName: Clinical Trial ADaM Builder / 临床试验Adam专家
 name: ct-adam
 cn_name: 临床试验Adam专家
-version: 0.8.0
+version: 0.9.5
 required_commands: [python]
 summary: 将合规 SDTM 推导为分析就绪的 ADaM 数据集（ADSL/BDS/OCCDS/ADTTE），含基线、变化、分析标志等推导变量，全链路可追溯；本地执行，保密数据不出域。
 license: MIT
@@ -37,7 +37,7 @@ permissions:
 
 > **🛡️ B 档红线**：本技能处理**受试者级保密数据**，全程本地、数据不出域；默认 `network: none`。
 >
-> **✅ 真实实现（v0.6.0）**：默认用**确定性 Python 推导引擎**（`scripts/adam_build.py`，零依赖、可复现、含回归测试 `tests/test_adam.py`），从 SDTM 推导标准 **ADSL（U2）** 与 **ADAE / ADLB / ADVS（U3，OCCDS + BDS）**。可选 admiral R 引擎见 `scripts/templates/adam_basic.R`（需安装 admiral，提供专科扩展与严格 CDISC 校验）。
+> **✅ 真实实现（v0.9.0）**：默认用**确定性 Python 推导引擎**（`scripts/adam_build.py`，零依赖、可复现、含回归测试 `tests/test_adam.py`），从 SDTM 推导标准 **ADSL（U2）** 与 **ADAE / ADLB / ADVS（U3，OCCDS + BDS）**。可选 admiral R 引擎见 `scripts/templates/adam_basic.R`（需安装 admiral，提供专科扩展与严格 CDISC 校验）。
 
 > **🔁 跨轮连续性**：家族标准见 `ct-base/references/continuity.md`（模式 A 轻量）。多轮构建 / 修订下，前轮的 SDTM 输入、输出目录、已产数据集与 spec 版本必须可定位。
 
@@ -329,7 +329,7 @@ python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新�
 - **U5 TRACE/DERIVATION 元数据变量**：当前已有 `SRCDOM`/`SRCSEQ` 溯源列 + 规格驱动输出的 `TRACE` 列 + 构建后自动产出的 `traceability.csv/json` 监管可直读溯源汇总（v0.6.0 接线）；ADaMIG 要求的完整 traceability 变量（如 SRCDOM 扩展到全部 BDS 变量级）待逐域补齐。
 - **L2 结构门控**（`--validate-structure`）已落地；**L3/L5 断言集**已由 `adam_assert.py`（v0.6.0）落地：记录级 A01 / 变量级 A02 / 业务规则级 A03–A10 + 锚点 spot-check（蓝本 `sdtm_to_adam_validation_bench.md` §2 三分类 + GxP-Agent 浮点容差经验）；与 AI-201 5 域 13 断言基线的逐域对齐扩充待后续版本。
 
-**版本**：v0.7.0 ｜ **更新**：2026-10-18 ｜ **License**：MIT ｜ **档位**：B（本地·不出域）
+**版本**：v0.9.0 ｜ **更新**：2026-10-18 ｜ **License**：MIT ｜ **档位**：B（本地·不出域）
 
 ---
 
@@ -350,9 +350,10 @@ python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新�
 | §22.12 QC Trace Tree 前置 | 生成前四元组审计 | 🔴 规划——AI 派生/QC 代码生成前先出 Trace Tree；**schema 采用 AI-201 附录 D**（variable_name / spec_ref / source_data / logic_steps / edge_cases 含 FLAGGED / ambiguities / verify_criteria / complexity），三步工序：出树即 STOP→人审→从已批准树生成代码且注释回链节点；ADSL（变量复杂度最高）先行试点，与 §22.13 路由联动；深度依据 `ct-base/references/qc_ai201_deep_analysis.md` |
 | §22.13 复杂度路由 Decision Router | 按域/规格复杂度分级 | 🟡 立即可用——AI-201 实证 **ADSL 因变量复杂度更高被路由至加强审核**；照搬范式：ADSL/derivation 复杂域默认「AI 生成 + 加强人审」，BDS 类简单域可全自动；**路由特征最小集**：逐变量计数之外必含 LOCF/访视窗/插补规则（AI-201 ADADAS 误路由实证：97.1% 最低却全 AI 路由——阈值须用留出错误集校准）；路由决策写入 `build_manifest.json` |
 | §22.14 自动 Code Review SOP 前置 | 生成代码先过 SOP 扫描 | 🔴 规划——入人工审前自动 SOP 扫描（编程规范/数据泄漏/结构完整性），高危一票阻断 |
-| §22.18 规格就绪度 Gate | 六项评分 + 退回规格作者 | 🔴 规划——ADaM 规格 / Define-XML 派生前六项就绪度评分，缺项拒绝生成并退回规格作者；与 define.xml 未定型前置拒绝衔接（§22.18） |
-| §22.19 读答案即泄漏 | repro-check 禁反推 | 🔴 规划——`--repro-check` 对齐全流程禁以生产输出为答案反推参数；派生缺口径时 FLAG 交人，禁止"从数据里已有信息推断"（§22.19；AI-201 CL-005 实证） |
-| §22.20 SOP 规则基线 + 100% 追溯 | 最小规则集 + 全量追溯 | 🔴 规划——移植 AI-201 附录 B 规则集（重点 CL-002 CHG 先于 BASE = CRIT / CL-003 先于 TRTEMFL = CRIT，与既有 A01–A10 断言集合并去重）；`traceability.py` 派生↔规格覆盖率须 100% |
-| §22.21 失配三类归因 | study_report 定根因 | 🔴 规划——`study_report.py` 失配 / 低匹配变量按三类归因（规格歧义附位置 / 引擎缺陷附复现 / 数据问题）；均值不失真——ADADAS 式双峰分布按域分层报告（呼应 §22.17） |
+| §22.18 规格就绪度 Gate | 六项评分 + 退回规格作者 | 🟢 已实现——`spec_drive.readiness_gate()` 六项评分（派生规则显式 / SDTM 源变量 / 边界文档 / 变量元数据 / 人群 flag / 访视时间），任一项缺失拒绝 `--derive` 并退回规格作者（exit 2 + 缺项清单）；与 Define-XML 前置拒绝衔接（§22.18，P1·i） |
+| §22.19 读答案即泄漏 | repro-check 禁反推 | 🟢 已实现——`adam_build.repro_check` 显式 CL-005 守卫：推导输入仅来自 SDTM 目录，禁止 `sdtm_dir == out_dir`（答案目录）反推；`out_dir` 仅作只读基线比对，永不读作推导口径（§22.19 P0·f） |
+| §22.23 RAG 方案结构化提取 | 方案 PDF → ADaM 派生规则抽取 | 🟡 规划——RAG 优先于独立 LLM（准确率 89.0% vs 62.6%）；覆盖终点/干预/入排/SoA/不良事件/随机化 6 类最低数据集|
+| §22.20 SOP 规则基线 + 100% 追溯 | 最小规则集 + 全量追溯 | 🟢 已实现——`adam_assert` 合并 AI-201 附录 B 规则（CL-002 CHG 非空⇒BASE 非空 / CL-003 AOCCFL=Y⇒TRTEMFL=Y，均为 CRIT）与既有 A01–A10；`traceability.py` 派生↔规格（TRACE 列 + SRCDOM/SRCSEQ）覆盖率 100%（§22.20 P1·j） |
+| §22.21 失配三类归因 | study_report 定根因 | 🟢 已实现——`study_report.classify_mismatches` / Coze `adam_engine.classify_mismatches` 将每项失配归因规格歧义 / 引擎缺陷 / 数据问题并回流规格作者；均值不失真、双峰按域分层（§22.21 P1·k；生成前 Trace Tree 标记待 §22.12 接入） |
 
 **红线**：LLM 自由生成 ADaM 草稿可采纳但须标识 + 人工确认门（§6.9）；绝不让 LLM 直出监管 ADaM 且不经确认（§22.7）。
