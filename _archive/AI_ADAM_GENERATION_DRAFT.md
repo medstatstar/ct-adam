@@ -61,7 +61,7 @@ Phase 1 返回 `{validation_status, feedback, revised_derivation}`；Phase 2 返
 
 ### 4.2 §5 出站上下文脱敏（硬约束）
 若采用云端 LLM 生成（非本地引擎），发送前的 Spec / 提示词**须剔除内部规则与敏感示例值**（企业内部派生逻辑、真实受试者片段、项目专属参数）。外部 LLM 只接收结构化、去标识的变量级元数据与公开 CDISC 语义。发送前做规则级扫描并提示用户确认已脱敏。
-→ **C 档首选本地引擎**：ct-adam 默认应优先本地确定性生成（如受控 R/Python 模板），云端 GenAI 仅作可选增强，且必须过 §5 脱敏 + §6.9 标识双门。
+→ **B 档首选本地引擎**：ct-adam 默认应优先本地确定性生成（如受控 R/Python 模板），云端 GenAI 仅作可选增强，且必须过 §5 脱敏 + §6.9 标识双门。
 
 ---
 
@@ -77,7 +77,7 @@ Phase 1 返回 `{validation_status, feedback, revised_derivation}`；Phase 2 返
 ## 6. 落地为正式技能时的待确认清单
 
 - [ ] 走 `ct-base` skeleton 正式立项 ct-adam（frontmatter + units），本草稿转为 `references/ai_adam_generation.md`。
-- [ ] 确定默认引擎：本地确定性模板（优先，C 档）vs 可选云端 GenAI（须 §5+§6.9 双门）。
+- [ ] 确定默认引擎：本地确定性模板（优先，B 档）vs 可选云端 GenAI（须 §5+§6.9 双门）。
 - [ ] 变量级生成器的输入契约：Spec 格式（Excel/CSV）→ 结构化 JSON schema。
 - [ ] raw/polished 双产物的落盘路径与命名约定（对齐 `ct-tlf` 的 `_source_fingerprint` 溯源风格）。
 - [ ] 治理留痕清单的存储位置（`config/` 还是产物同目录 `.generation_manifest.json`）。

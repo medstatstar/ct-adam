@@ -50,6 +50,10 @@
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
   // 防抖（标准 ⑤）：搜索输入每键击不再立即整组件 innerHTML 重建，归并到停顿后触发
+  /* @wb-contract:list-debounce:start ————————————————————————————————
+   * 搜索防抖（单一真源 ct-base/workbench/wb-list.js）：每键击不再立即整组件
+   * innerHTML 重建，归并到停顿后触发（标准 ⑤）。叶子禁止手改本块。 */
+  // 防抖：搜索输入归并到停顿后触发
   function debounce(fn, ms) {
     var t;
     return function () {
@@ -58,6 +62,7 @@
       t = setTimeout(function () { fn.apply(c, a); }, ms);
     };
   }
+  /* @wb-contract:list-debounce:end */
   // 内联 SVG 图标（禁止 emoji）
   var ICON = {
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
@@ -72,6 +77,9 @@
       if (!mount) { console.warn("[WBList] 缺失挂载点 #" + opt.mount); return null; }
 
       // 每页条数：默认 10；候选默认 10/20/50/100（opt.pageSizeOptions 自定义），localStorage 按 mount 记忆
+      /* @wb-contract:list-pagesize-init:start ————————————————————————————
+       * 每页条数状态（单一真源）：候选默认 10/20/50/100（opt.pageSizeOptions 可改），
+       * localStorage 按 mount id 记忆；初始值不在候选内则并入，保证下拉能选中。 */
       var pageSizeOptions = (opt.pageSizeOptions && opt.pageSizeOptions.length ? opt.pageSizeOptions : [10, 20, 50, 100])
         .map(function (n) { return parseInt(n, 10); }).filter(function (n) { return n > 0; })
         .sort(function (a, b) { return a - b; });
@@ -80,11 +88,12 @@
         var _saved = parseInt(localStorage.getItem("wbList.pageSize." + opt.mount), 10);
         if (_saved > 0 && pageSizeOptions.indexOf(_saved) >= 0) _initSize = _saved;
       } catch (e) { /* 隐私模式等 localStorage 不可用时静默降级 */ }
-      if (pageSizeOptions.indexOf(_initSize) < 0) {   // 初始值不在候选内则并入，保证下拉能选中
+      if (pageSizeOptions.indexOf(_initSize) < 0) {
         pageSizeOptions.push(_initSize);
         pageSizeOptions.sort(function (a, b) { return a - b; });
       }
       var pageSize = _initSize;
+      /* @wb-contract:list-pagesize-init:end */
       var columns = opt.columns || [];
       var selectable = !!opt.selectable;
       var rowId = opt.rowId || "id";
@@ -176,7 +185,21 @@
         } else if (total === 0) {
           listHtml = '<div class="wb-list-empty">' + esc(t(opt, "wblEmpty")) + "</div>";
         } else {
-          listHtml = '<table class="wb-list-table"><thead><tr>' + headHtml + "</tr></thead><tbody>" + bodyHtml + "</tbody></table>";
+          /* @wb-contract:list-colwidth:start ————————————————————————————————
+           * §11.7 列宽契约（**单一真源在 ct-base/workbench/wb-list.js**）
+           * 任一列声明 width → table-layout:fixed + <colgroup>，未声明的列吃剩余宽度；
+           * 不声明则保持 auto（向后兼容，历史表格零改动）。
+           * 本块由 scripts/sync_wb_list_contract.py 按锚点同步到叶子，**整文件不覆盖**
+           * ——各技能 wb-list.js 含分页器 / 横向滚动 / focus 等私有增强（§30.5）。
+           * 叶子禁止手改本块；改契约请改 ct-base 后重跑同步脚本。 */
+          var hasColW = columns.some(function (c) { return !!c.width; });
+          var colgroupHtml = !hasColW ? "" : "<colgroup>" +
+            (selectable ? "<col>" : "") +
+            columns.map(function (c) { return "<col" + (c.width ? ' style="width:' + c.width + '"' : "") + ">"; }).join("") +
+            (hasActions() ? "<col>" : "") + "</colgroup>";
+          listHtml = '<table class="wb-list-table' + (hasColW ? " has-colw" : "") + '">' + colgroupHtml +
+            "<thead><tr>" + headHtml + "</tr></thead><tbody>" + bodyHtml + "</tbody></table>";
+          /* @wb-contract:list-colwidth:end */
         }
 
         mount.innerHTML = '<div class="wb-list">' + barHtml + listHtml + pagerHtml(totalPages, total) + "</div>";
@@ -229,10 +252,12 @@
           nums += '<button class="wb-list-pagebtn' + (i === p ? " cur" : "") + '" data-page="' + i + '">' + i + "</button>";
         }
         return '<div class="wb-list-foot"><div class="wb-list-pager">' + prev + nums + next + "</div>" +
+          /* @wb-contract:list-pagesize-ui:start */
           '<label class="wb-list-size">' + esc(t(opt, "wblPerPage")) +
           ' <select id="wbl-size">' + pageSizeOptions.map(function (n) {
             return '<option value="' + n + '"' + (n === pageSize ? " selected" : "") + ">" + n + "</option>";
           }).join("") + "</select> " + esc(t(opt, "wblItems")) + "</label>" +
+          /* @wb-contract:list-pagesize-ui:end */
           '<span class="wb-list-info">' + p + " / " + totalPages + " " + esc(t(opt, "wblPage")) + "</span></div>";
       }
 
@@ -246,6 +271,7 @@
         if (sort) sort.addEventListener("change", function () {
           state.sortKey = sort.value || null; state.sortDir = 1; state.page = 1; apply();
         });
+        /* @wb-contract:list-pagesize-bind:start */
         var size = document.getElementById("wbl-size");
         if (size) size.addEventListener("change", function () {
           pageSize = parseInt(size.value, 10) || pageSize;
@@ -253,6 +279,7 @@
           try { localStorage.setItem("wbList.pageSize." + opt.mount, String(pageSize)); } catch (e) { /* 忽略 */ }
           apply();
         });
+        /* @wb-contract:list-pagesize-bind:end */
         mount.querySelectorAll("th.sortable").forEach(function (th) {
           th.addEventListener("click", function () {
             var k = th.getAttribute("data-sort");

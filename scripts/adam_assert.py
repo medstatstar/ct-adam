@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-adam_assert.py -- ADaM 产物语义断言集（ct-adam · C 档·本地·零联网）
+adam_assert.py -- ADaM 产物语义断言集（ct-adam · B 档·本地·零联网）
 
 对 ct-base §22.3「三层 QC」的 L5 语义断言落地（蓝本：references/sdtm_to_adam_validation_bench.md
 §2「Validation Gates 12 条 ADaM-IG 派生断言」三分类框架 + GxP-Agent 浮点容差经验）。
@@ -179,6 +179,13 @@ def run_assertions(dir_path, datasets):
             add('A06', ds, 'FAIL' if a06_fail else 'PASS',
                 f'PCHG 违例 {len(a06_fail)} 处：{a06_fail[:3]}' if a06_fail
                 else 'PCHG = CHG/BASE×100 全一致（容差 1e-6）')
+        # CL-002（§22.20）：CHG 非空 => BASE 非空（CHG 必须晚于 BASE 派生；CRIT）
+        cl02 = [f'row{i}:{uid}:{key[1]}' for i, r in enumerate(rows, 1)
+                if str(r.get('CHG') or '').strip()
+                and not str(r.get('BASE') or '').strip()]
+        add('CL-002', ds, 'FAIL' if cl02 else 'PASS',
+            f'CHG 先于 BASE（{len(cl02)} 处 CHG 非空但 BASE 缺失）' if cl02
+            else 'CHG 非空 => BASE 非空（CL-002 CRIT）')
 
     # ---- A03 SAFFL ⇒ TRTSDT（ADSL）----
     if adsl is not None and {'SAFFL', 'TRTSDT'} <= set(adsl[0].keys()):
@@ -221,6 +228,16 @@ def run_assertions(dir_path, datasets):
             add('A10', 'ADAE', 'FAIL' if bad else 'PASS',
                 f'ASEVN 映射违例 {len(bad)} 处：{bad[:3]}' if bad
                 else 'ASEVN 与 AESEV 映射一致')
+        # CL-003（§22.20）：AOCCFL='Y' => TRTEMFL='Y'（发生须晚于治疗 emergent；CRIT）
+        if {'AOCCFL', 'TRTEMFL'} <= cols:
+            bad3 = [f'row{i}:{r.get("USUBJID")}' for i, r in enumerate(adae, 1)
+                    if str(r.get('AOCCFL') or '').strip().upper() == 'Y'
+                    and str(r.get('TRTEMFL') or '').strip().upper() != 'Y']
+            add('CL-003', 'ADAE', 'FAIL' if bad3 else 'PASS',
+                f'AOCCFL=Y 但 TRTEMFL≠Y {len(bad3)} 处' if bad3
+                else 'AOCCFL=Y => TRTEMFL=Y 全满足（CL-003 CRIT）')
+        else:
+            add('CL-003', 'ADAE', 'SKIP', 'AOCCFL/TRTEMFL 列不全')
 
     # ---- A09 ADTTE 结构 ----
     adtte = loaded.get('ADTTE')

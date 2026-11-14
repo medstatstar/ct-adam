@@ -1,0 +1,13 @@
+{
+  "appId": "",
+  "publishDir": "workbench/publish",
+  "deployedAt": "",
+  "appName": "ct-adam 工作台",
+  "domainPrefix": "ct-adam",
+  "shareLink": "https://ct-adam.app.workbuddy.host/",
+  "startCmd": "python workbench/ct-adam-proxy.py",
+  "note": "appId / deployedAt 由 WorkBuddy 发布平台生成后回填；本文件仅登记发布参数，不代表应用已上线。shareLink 按 domainPrefix 规则预期，需以平台返回为准。workbench/publish/ 载荷尚未生成，发布前须先建载荷并核对 ct-base §13.7（元数据完整性）与 §20（发布后版本核验）。",
+  "complianceTier": "B",
+  "deidGate": "required",
+  "skillPackagePublish": "forbidden"
+}

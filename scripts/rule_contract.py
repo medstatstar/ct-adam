@@ -12,7 +12,7 @@ rule_contract.py -- 业务规则契约验收执行器（K2，源自 PharmaSUG 20
   2) boundary_cases —— 边界验收夹具：喂最小 SDTM → 跑确定性引擎(adam_build) →
                      断言期望派生值。这是「什么算正确」的可执行定义。
 
-纯标准库 + PyYAML；零联网、零外部依赖（与 ct-adam C 档红线一致）。
+纯标准库 + PyYAML；零联网、零外部依赖（与 ct-adam B 档红线一致）。
 
 用法：
   # 跑内置边界验收套件（默认）

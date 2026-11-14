@@ -33,3 +33,7 @@ scripts/tests/
 Thumbs.db
 *.so
 *.egg-info/
+
+# antiscrape/webguard 遥测日志（测试探测写入，非交付物；与 ct-sdtm 双护栏对齐）
+antiscrape_telemetry*.jsonl
+*_telemetry.jsonl

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-traceability.py -- ADaM 独立溯源汇总（ct-adam · C 档·本地·零联网）
+traceability.py -- ADaM 独立溯源汇总（ct-adam · B 档·本地·零联网）
 
 背景（缺口 D）：
   adam_build.py:657 derive_trace() 已把 {src_vars, rule_id, rule_label} 以 JSON

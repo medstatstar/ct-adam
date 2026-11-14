@@ -20,7 +20,7 @@ This reference governs the **pre-derivation cleaning contract** consumed by ct-a
 | Baseline flag (`ABLFL`) / change-from-baseline derivation | **Already covered by ct-adam U5** — see `baseline-extraction.md` |
 | Cleaning decision rules, imputation policy, outlier thresholds | **This file** |
 
-**Hard rule (C-tier)**: never mutate raw/source data. Cleaning always produces a *new*
+**Hard rule (B-tier)**: never mutate raw/source data. Cleaning always produces a *new*
 dataset plus an audit record. Raw files stay read-only.
 
 ---

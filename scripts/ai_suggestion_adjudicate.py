@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ai_suggestion_adjudicate.py -- AI 生成建议裁决清单（ct-adam · C 档·本地·零联网）
+ai_suggestion_adjudicate.py -- AI 生成建议裁决清单（ct-adam · B 档·本地·零联网）
 
 对 ct-base §22.5 / §6.9 的 P1 落地：AI（LLM）给出的 ADaM 推导建议从「文档级确认门」
 升级为「机器可审的结构化裁决清单」，对齐 ct-sdtm term_check --adjudication-out 范式：

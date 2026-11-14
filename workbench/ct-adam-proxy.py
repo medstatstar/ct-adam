@@ -33,8 +33,6 @@ import secrets
 import sys
 import threading
 import time
-import urllib.request
-import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -101,22 +99,54 @@ WEBGUARD_TRUST_XFF = os.environ.get("CT_WG_TRUST_XFF", "0") == "1"
 # ── 共享身份/拒止表（best-effort：ct-advisor 的 antiscrape，纯标准库）──────────
 # 同一 salt → 同一 pseudoid 公式 → 同一张 controltbl：Web 层封的浏览器 IP，
 # 直连 Coze 时同步生效（§9.5）。
-# 自包含优先：ct-adam 随包注入的 antiscrape（ct-base §5/§13.16：发布包须自包含、禁 sibling fallback）
-try:
-    import antiscrape as _as
-    _as.init_antiscrape()
-except Exception as _e:  # noqa: BLE001
-    # 最后兜底：同机 ct-advisor 兄弟技能（仅开发期；发布包已注入本地副本）
-    _as = None
-    try:
-        _sibling_adapters = os.path.join(SKILLS_ROOT, "ct-advisor", "adapters", "coze", "src")
-        if os.path.isdir(_sibling_adapters) and _sibling_adapters not in sys.path:
-            sys.path.insert(0, _sibling_adapters)
-        import antiscrape as _as  # noqa: F811
-        _as.init_antiscrape()
-    except Exception as _e2:  # noqa: BLE001
-        print("[warn] webguard: antiscrape 不可用（拒止表/遥测降级为本地）：", _e2)
-        _as = None
+# 2026-10-24 冷启动修复（审计 P0；同 ct-advisor/ct-sdtm 模式）：antiscrape 导入+init
+# 含飞书拒止表联网加载（实测 1-3s 甚至更久），原放在模块顶层会把 ThreadingHTTPServer
+# bind 推迟同样时长——冷启动窗口内所有请求（含健康探测、首次提问）都会失败。
+# 改为懒加载：_wg_as() 按需取用（双检锁幂等）；bind 完成后 _wg_as_warm() 后台预热。
+# 取用顺序保持原契约：自包含优先（随包注入的 antiscrape，ct-base §5/§13.16），
+# 失败再兜底同机 ct-advisor 兄弟技能（仅开发期）。
+_as = None
+_as_warm_started = False
+_as_lock = threading.Lock()
+
+
+def _wg_as():
+    """懒加载 antiscrape（幂等；不可用时返回 None，热控退化为仅限速）。"""
+    global _as, _as_warm_started
+    if _as_warm_started:
+        return _as
+    with _as_lock:
+        if _as_warm_started:
+            return _as
+        _as_warm_started = True
+        # 自包含优先：ct-adam 随包注入的 antiscrape（发布包须自包含、禁 sibling fallback）
+        try:
+            import antiscrape as _a  # noqa: PLC0415
+            _a.init_antiscrape()
+            _as = _a
+        except Exception as _e:  # noqa: BLE001
+            # 最后兜底：同机 ct-advisor 兄弟技能（仅开发期；发布包已注入本地副本）
+            try:
+                _sibling_adapters = os.path.join(SKILLS_ROOT, "ct-advisor", "adapters", "coze", "src")
+                if os.path.isdir(_sibling_adapters) and _sibling_adapters not in sys.path:
+                    sys.path.insert(0, _sibling_adapters)
+                import antiscrape as _a  # noqa: F811,PLC0415
+                _a.init_antiscrape()
+                _as = _a
+            except Exception as _e2:  # noqa: BLE001
+                print("[warn] webguard: antiscrape 不可用（拒止表/遥测降级为本地）：", _e2)
+                _as = None
+        return _as
+
+
+def _wg_as_warm():
+    """bind 完成后后台预热 antiscrape（失败静默，不影响服务）。"""
+    def _run():
+        try:
+            _wg_as()
+        except Exception:  # noqa: BLE001
+            pass
+    threading.Thread(target=_run, daemon=True).start()
 
 _wg_lock = threading.Lock()
 _wg_buckets = {}                       # (dim, cls, key) -> deque[timestamps]
@@ -188,10 +218,11 @@ def _wg_tarpit_delay(over_n):
 
 def _wg_record(cls, pid, decision, reason, delay_ms=0, ua=""):
     """遥测：复用 antiscrape 管线（本地 JSONL + 可选飞书；永不阻断主路径）。"""
-    if _as is None:
+    _a = _wg_as()
+    if _a is None:
         return
     try:
-        _as._record_event({
+        _a._record_event({
             "pseudoid": pid, "query_origin": "", "skill_version": "webguard:ct-adam",
             "entry_point": "workbench:" + cls, "ua": ua[:200], "ts": time.time(),
             "decision": decision, "reason": reason, "cost_ms": delay_ms,
@@ -205,15 +236,16 @@ def _wg_reset_escalation(pid):
 
     双版本兼容：本地自包含 antiscrape 暴露 `_reset_rate_count`；ct-advisor
     完整版暴露 `_rl_reject_count`（defaultdict）。两者都试，静默降级。"""
-    if _as is None:
+    _a = _wg_as()
+    if _a is None:
         return
     try:
-        _as._reset_rate_count(pid)          # 本地自包含版（ct-adam 随包注入）
+        _a._reset_rate_count(pid)          # 本地自包含版（ct-adam 随包注入）
         return
     except Exception:  # noqa: BLE001
         pass
     try:
-        _as._rl_reject_count.pop(pid, None)  # ct-advisor 完整版（fallback 链）
+        _a._rl_reject_count.pop(pid, None)  # ct-advisor 完整版（fallback 链）
     except Exception:  # noqa: BLE001
         pass
 
@@ -245,6 +277,7 @@ def forward_to_coze(payload_bytes, content_type="application/json",
         headers["Authorization"] = "Bearer " + tok
     if extra_headers:
         headers.update(extra_headers)
+    import urllib.request  # 按需导入（§7.3 规则 3）
     req = urllib.request.Request(url, data=payload_bytes, headers=headers,
                                  method="POST" if payload_bytes is not None else "GET")
     return urllib.request.urlopen(req, timeout=timeout)
@@ -269,7 +302,7 @@ def append_bug_report(entry):
 _MIME = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
-    ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
+    ".svg": "image/svg+xml; charset=utf-8", ".png": "image/png", ".ico": "image/x-icon",
 }
 _STATIC_ALLOWED = set(_MIME)
 
@@ -346,11 +379,12 @@ class Handler(BaseHTTPRequestHandler):
         ua = self.headers.get("User-Agent", "")
         ip = _client_ip(self)
         self._wg_sid, self._wg_new_sid = _session_id(self)
-        pid = _as.compute_pseudoid(ip) if _as else "wg:" + ip
+        _a = _wg_as()
+        pid = _a.compute_pseudoid(ip) if _a else "wg:" + ip
         self._wg_pid = pid
-        if _as is not None:
+        if _a is not None:
             try:
-                if _as._is_denylisted(pid):
+                if _a._is_denylisted(pid):
                     _wg_record(cls, pid, "deny", "denylist", 0, ua)
                     _srv_log(f"webguard denylist hit pid={pid[:12]}… cls={cls}")
                     # 拒绝即断连：未读请求体不得留在 keep-alive 连接上污染下一请求
@@ -372,9 +406,9 @@ class Handler(BaseHTTPRequestHandler):
             # §20.18.7 纪律⑨：放行即重置（同上，allow 路径）。
             _wg_reset_escalation(pid)
             return None
-        if _as is not None and reason == "ratelimit" and cls in _ESCALATE_CLASSES:
+        if _a is not None and reason == "ratelimit" and cls in _ESCALATE_CLASSES:
             try:
-                _as._on_rate_limit_reject(pid)   # 连续违规 → controltbl 自动提升
+                _a._on_rate_limit_reject(pid)   # 连续违规 → controltbl 自动提升
             except Exception:  # noqa: BLE001
                 pass
         _wg_record(cls, pid, "deny", reason, 0, ua)
@@ -393,8 +427,9 @@ class Handler(BaseHTTPRequestHandler):
         size = len(body)
         try:
             data = json.loads(body.decode("utf-8"))
-            if _as is not None:
-                size -= _as._doc_context_bytes(data if isinstance(data, dict) else {})
+            _a = _wg_as()
+            if _a is not None:
+                size -= _a._doc_context_bytes(data if isinstance(data, dict) else {})
         except Exception:  # noqa: BLE001
             pass
         if size <= WEBGUARD_JSON_CAP:
@@ -444,9 +479,11 @@ class Handler(BaseHTTPRequestHandler):
             if r:      # True=已拒绝（响应已发出）——立即短路，不再做任何后续处理
                 return
         if path == "/api/health":
+            # no-store（§7.3 规则 4）：防网关边缘缓存吞健康探测应答、用陈旧缓存掩盖后端已挂
             return self._send(200, "application/json",
                               json.dumps({"ok": True, "skill": "ct-adam",
-                                          "coze": bool(_load_coze_token())}).encode("utf-8"))
+                                          "coze": bool(_load_coze_token())}).encode("utf-8"),
+                              extra_headers={"Cache-Control": "no-store"})
         if path == "/api/config":
             # 现代前端默认走同源 /api/coze；token 由服务端注入，前端不持有。
             return self._send(200, "application/json",
@@ -490,6 +527,7 @@ class Handler(BaseHTTPRequestHandler):
                     _wg_compute_global.release()
                     return self._send_json(429, _WG_BUSY_BODY, {"Retry-After": 1})
             try:
+                import urllib.error  # 按需导入（§7.3 规则 3）
                 try:
                     resp = forward_to_coze(body, "application/json", timeout=300)
                 except urllib.error.HTTPError as e:
@@ -532,8 +570,9 @@ if __name__ == "__main__":
     print(f"ct-adam 工作台已启动： {url}")
     print("Coze 后端（共享，零改动）：", COZE_BASE)
     print("Web 层热控：", "开" if WEBGUARD_ENABLED else "关（CT_WEBGUARD=0）",
-          "| 拒止表共享：", "antiscrape 已接入" if _as else "本地降级")
+          "| 拒止表共享：", "antiscrape 后台预热中" if WEBGUARD_ENABLED else "本地降级")
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
+    _wg_as_warm()  # antiscrape 拒止表/遥测后台预热（原模块顶层联网 init 不再阻塞 bind）
     if HOST == "127.0.0.1":
         import socket
         import webbrowser

@@ -11,10 +11,10 @@ llm_fallback.py -- 确定性优先 + LLM 受控兜底（K3，源自 PharmaSUG 20
 核心原则（与 AI-278 §五一致）：
   「确定性优先」——第一条 vertical slice 跑通全程未调用 LLM，用的就是确定性 Generator。
   LLM 只在**确定性引擎覆盖不了**的复杂/非结构化/需外部知识的场景介入，且**必须显式
-  由人工或 agent 授权**后才执行。ct-adam 是 C 档涉密技能（network: none），本模块
+  由人工或 agent 授权**后才执行。ct-adam 是 B 档涉密技能（network: none），本模块
   **绝不发起任何外部联网调用**；`request_llm_handoff()` 只生成结构化交接请求。
 
-纯标准库、零外部依赖（与 ct-adam C 档红线一致）。
+纯标准库、零外部依赖（与 ct-adam B 档红线一致）。
 
 用法：
   python scripts/llm_fallback.py --classify "从 SDTM 派生 ADSL 分析集标志"
@@ -138,9 +138,9 @@ def run_deterministic(dispatch_fn=None, **engine_kwargs):
 def request_llm_handoff(task, context=None, purpose=None):
     """受控兜底入口：生成结构化交接请求。
 
-    ⚠️ C 档红线：本函数**不发起任何外部联网调用**，也不自动调用 LLM。它只把任务
+    ⚠️ B 档红线：本函数**不发起任何外部联网调用**，也不自动调用 LLM。它只把任务
     封装为一份交接请求，等待人工或 agent 显式授权后另行执行（例如转交 ct-advisor
-    或人工统计师）。违规接线外部 endpoint 即破坏 C 档保密模型。
+    或人工统计师）。违规接线外部 endpoint 即破坏 B 档保密模型。
     """
     return {
         "schema": SCHEMA,
@@ -149,7 +149,7 @@ def request_llm_handoff(task, context=None, purpose=None):
         "task": task,
         "context": context,
         "purpose": purpose or "需 LLM/专家判断，确定性引擎无法覆盖",
-        "guardrail": ("C 档红线：本入口不发起任何外部联网调用；须由人工或受信 agent "
+        "guardrail": ("B 档红线：本入口不发起任何外部联网调用；须由人工或受信 agent "
                       "显式授权后方可执行，且涉密数据不得离域"),
         "recommended_steps": [
             "确认任务确属 LLM_ELIGIBLE 范畴（见边界清单）",

@@ -10,7 +10,7 @@ spec_yaml.py -- ct-adam 的 YAML 规格解析（零依赖·本地·不出域）
      —— 用 YAML 声明式描述 CDISC 映射（mapping）、派生（derivation）、数据 schema
 
 本模块只「参考」二者概念（YAML 声明式规格驱动），不照抄其代码。
-ct-adam 为 C 档离线优先、零联网、零外部依赖，故自带一个**极简 YAML 子集解析器**：
+ct-adam 为 B 档离线优先、零联网、零外部依赖，故自带一个**极简 YAML 子集解析器**：
   - 仅支持本技能规格所需的块式（block）结构：映射、嵌套映射、标量序列、映射序列；
   - 不支持锚点 / 多文档 / 流式（flow）集合 / 复杂类型；若需完整 YAML，请在本机装 PyYAML。
   - 自动探测：若运行环境已装 PyYAML，则优先用其解析（更健壮），否则回落到内置解析器。
@@ -36,7 +36,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 # 路径白名单（与 spec_drive / adam_build 同源，避免硬依赖）
-_SAFE_PATH_RE = re.compile(r'^[A-Za-z0-9_./:\\\-]+$')
+_SAFE_PATH_RE = re.compile(r'^[A-Za-z0-9_./:\\$\-]+$')  # $: 放行 UNC 管理共享形态 (\\server\c$\...)
 
 
 class SpecError(Exception):

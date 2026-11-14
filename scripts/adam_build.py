@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-adam_build.py -- ct-adam 本地 ADaM 推导引擎（C 档·本地·不出域）
+adam_build.py -- ct-adam 本地 ADaM 推导引擎（B 档·本地·不出域）
 
 真实实现（v0.2.0）：
   默认用确定性 Python 引擎推导标准 ADSL 变量（筛选/随机/完成/分析集划分/
@@ -830,7 +830,7 @@ def build_adtte(adsl, adae=None, adrs=None):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="ct-adam 本地 ADaM 推导（C 档·不出域）")
+    ap = argparse.ArgumentParser(description="ct-adam 本地 ADaM 推导（B 档·不出域）")
     ap.add_argument("--sdtm", help="合规 SDTM 目录（含 sdtm_dm.csv / sdtm_ex.csv / sdtm_ae.csv "
                                    "/ sdtm_lb.csv / sdtm_vs.csv）")
     ap.add_argument("--out", default="out/adam", help="ADaM 输出目录")
@@ -1001,6 +1001,14 @@ def build_manifest(out_dir, datasets_written, sdtm_dir=None):
 # 对标 ct-sdtm sdtm_validate.repro_check（ct-base §22.3 可复现性校验）：
 # 同输入（SDTM 目录 + 数据集清单）重跑推导，与 out_dir 现存 adam_*.csv 逐 cell 比对。
 def repro_check(sdtm_dir, out_dir, datasets, max_diffs_per_file=20):
+    # §22.19 (CL-005)「读答案即泄漏」一票否决：推导输入只能来自 SDTM 目录，
+    # 绝不以 out_dir 现存 adam_*.csv 作为推导口径来源（out_dir 仅作只读基线比对）。
+    sdtm_dir = os.path.abspath(sdtm_dir)
+    out_dir = os.path.abspath(out_dir)
+    if sdtm_dir == out_dir:
+        return {"reproducible": False,
+                "error": "§22.19 CL-005：推导输入目录不可等同答案目录（禁止读答案反推）",
+                "meta": {"sdtmDir": sdtm_dir, "outDir": out_dir}}
     """重跑 ADaM 推导并与 out_dir 现存 adam_*.csv 逐 cell 比对。
 
     返回 envelope：
@@ -1031,6 +1039,7 @@ def repro_check(sdtm_dir, out_dir, datasets, max_diffs_per_file=20):
 
     tmp = tempfile.mkdtemp(prefix='ct_adam_repro_')
     try:
+        # §22.19 CL-005：仅以 sdtm_dir 重推导（不读 out_dir 任何 adam 输出作为口径来源）
         # 复用 main 的推导路径：build → 临时目录（不走 preview / validate / traceability）
         requested = [d.strip().upper() for d in datasets.split(',') if d.strip()] \
             if isinstance(datasets, str) else list(datasets)

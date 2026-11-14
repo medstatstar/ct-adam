@@ -139,7 +139,7 @@ Primary owner is **ct-literature**; this schema is retained here for interface c
 
 This publication-level path handles **public literature only**. It must never be pointed at
 subject-level confidential data — that is Part A's territory and stays local under the ct-adam
-C-tier data policy (local execution, no network).
+B-tier data policy (local execution, no network).
 
 ---
 

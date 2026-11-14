@@ -68,7 +68,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 # 与 ct-base r_libs._SAFE_PATH_RE 同源，避免硬依赖
-_SAFE_PATH_RE = re.compile(r'^[A-Za-z0-9_./:\\\-]+$')
+_SAFE_PATH_RE = re.compile(r'^[A-Za-z0-9_./:\\$\-]+$')  # $: 放行 UNC 管理共享形态 (\\server\c$\...)
 # SDTM/ADaM 变量名：大写字母开头，后接大写字母/数字/下划线
 _VAR_RE = re.compile(r'^[A-Z][A-Z0-9_]*$')
 # ADaMIG v1.1：PARAMCD 须 ≤8 字符、纯字母数字（与 adam_build._derive_paramcd 同款规则）
@@ -363,6 +363,39 @@ def _write_csv(path, rows, fieldnames):
             w.writerow(r)
 
 
+_READINESS_ITEMS = [
+    "派生规则显式", "SDTM 源变量指明", "边界情况有文档",
+    "变量元数据", "人群 flag 逻辑", "访视 / 时间定义",
+]
+
+
+def readiness_gate(spec):
+    """ct-base §22.18 规格 AI 就绪度 Gate：六项评分 + 退回机制。
+    返回 (score, missing_items)。任一项缺失 -> 拒绝生成并退回规格作者。"""
+    missing = []
+    if not spec:
+        missing.append("派生规则显式（spec 为空）")
+    else:
+        fields_ok = all(
+            isinstance(v, dict) and ("fields" in v or "colmap" in v or "params" in v)
+            for v in spec.values())
+        if not fields_ok:
+            missing.append("派生规则显式（部分数据集缺 fields/colmap/params）")
+        src_ref = any(
+            ("colmap" in v) or any(
+                str(x).lower().startswith(("sdtm", "src", "lb", "vs", "ae", "ex", "dm"))
+                for x in v.get("fields", []))
+            for v in spec.values())
+        if not src_ref:
+            missing.append("SDTM 源变量指明（未检出源列引用）")
+        for label, key in (("边界情况有文档", "notes"), ("变量元数据", "metadata"),
+                           ("人群 flag 逻辑", "flags"), ("访视 / 时间定义", "visits")):
+            if not any(key in v for v in spec.values()):
+                missing.append("%s（spec 未含 %s 键）" % (label, key))
+    score = 6 - len(missing)
+    return score, missing
+
+
 def derive_from_spec(spec, sdtm_dir, out_dir=None):
     """用规格（JSON/YAML 均可）驱动 adam_build 引擎端到端派生 ADaM（对应 G/H）。
 
@@ -512,6 +545,14 @@ def main():
             for e in errors:
                 print(f"  - {e}")
             sys.exit(1)
+        # §22.18 规格 AI 就绪度 Gate：六项未满分即退回规格作者
+        gate_score, gate_missing = readiness_gate(spec)
+        if gate_score < 6:
+            print(f"[§22.18 就绪度 Gate 未过] 得分 {gate_score}/6，缺项：")
+            for m in gate_missing:
+                print(f"  - {m}")
+            print("[退回规格作者] 补齐上述缺项后重过 Gate 再派生。")
+            sys.exit(2)
         if not args.sdtm:
             ap.error("--derive 需配合 --sdtm 指定 SDTM 目录")
         if not args.out:

@@ -1,3 +1,139 @@
+## 2026-11-13 · 共享资产契约同步（§11 / §19.2，非 UI 决策变更，页面版本号不变）
+
+按 ct-base 2026-11-13 增补批次同步共享资产：`workbench/wb-list.css` 注入卡片动作统一右列锚点（`.wb-list-cardacts-bottom` + `--wb-cardact-right` / `--wb-cardact-gutter`）；`workbench/tokens.css` 补 `--wb-pill-base` / `--wb-cardact-right` / `--wb-cardact-gutter`；`publish/` 下同名副本一并同步。
+
+采用**精确注入**而非整文件覆盖：ct-base 真源 `wb-list.css` 的字号仍是裸 px，多数叶子已自行令牌化；整文件覆盖会把字号退回裸 px，并可能丢失技能自有令牌/增强，故只替换契约部分、保留其余原文。
+
+**验证**：CSS 花括号平衡；Playwright 实测 `--wb-cardact-right=10px`、`--wb-cardact-gutter=0px`、`--wb-pill-base` 生效，右上/右下动作规则均取 `var(--wb-cardact-right)`、`cardbody` 取 `var(--wb-cardact-gutter)`，页面 JS 错误 0；publish 副本与源逐字节一致。
+
+## 「敏感信息屏蔽」完整子页面全 B 档部署（§27.7 统一规范 · C16 升级） · 2026-11-12（不升技能版本）
+
+- **用户三次裁定**：把 DataCheck 的「敏感信息屏蔽」子页面完整设计写入 ct-base 作为 B 档统一规范，**所有 B 档技能的工作台页面必须包括这一个子页面**，位置放最后或倒数第二（运行历史之上）。SDTM / ADaM 已同步部署。
+- **单一真源组件**：新增 `ct-base/workbench/wb-deid-page.js`（`window.WBDeidPage`），由 DataCheck 页面实现（render/bind/词表编辑/Excel·CSV 导入/导出/清空/ct-ctx 时间戳仲裁）移植组件化，内置双语文案字典（§27.7 定稿），语言经 `window.WB_LANG` 自动跟随；三页逐字节分发（MD5 一致），禁止页面级拷贝。
+- **词表编辑放开**：三页共用 `wb.dc.deidTerms` + `deid:terms`（时间戳最新者胜），任一 B 档工作台均可编辑；原「编辑入口仅 DataCheck」约束废止（§27.3 同步修订）。实测 DataCheck 写入 → SDTM 读回同步通过。
+- **机检/测试**：C16 DEID-VIEW 升级——每页须 views[deid]（双语 label、位置最后或倒数第二）+ 外链组件 + 接入 render/bind；`test_wb_deid_naming.py` 新增三页组件逐字节同源断言（17 passed）。
+- **发布**：datacheck publish 白名单加 `wb-deid-page.js`（expected 38）；sdtm publish 整目录收录自动包含；`build_publish.py` 重生成两包，verify PASS。
+- **复测**：三页 C1–C16 `0 findings`；schema `0 error`；内嵌 sync ALL GREEN；Playwright 三页 deid 视图渲染、隐私层灰置、闸门 installed、console errors 0。
+
+## 「文档脱敏」→「敏感信息屏蔽」二次命名裁定（§27 / C16 同步） · 2026-11-12（不升技能版本）
+
+- **用户二次裁定**：SAS 数据、SAS 程序等亦涉及商业信息脱敏需求，「文档」装不下全部载体；工作台脱敏子页面主名改为**「敏感信息屏蔽」/ `Sensitive Information Masking`**，按屏蔽对象而非载体命名。「文档脱敏」降为 §28.1 狭义能力名与历史裁定引用，不再用作子页面名。
+- **条件允许澄清**：「个人隐私脱敏」在同句明确声明「免费版不提供」时可用（用户原话：「现在的表述就是说个人隐私脱敏，网页版不提供，所以可以这样说。」）；`隐私脱敏`、`商业隐私脱敏`、`De-identification` 家族仍无条件禁用。
+- **页面**：workbench.html 导航 / 卡片 / 状态条 / 阻断提示换新名；说明性正文原样保留（叙述动词「脱敏」不受名称纪律约束）；config `views[deid].label_zh/en` 同步，内嵌 `#wb-config` 副本经 `wb_config_embed_sync.py` 同源重写（SYNC ALL GREEN）。
+- **机检**：`workbench_page_audit.py` DEID-VIEW 主名断言换新名；禁词表移出「个人隐私脱敏」并新增条件规则（含该词的字符串须同句含「免费版不提供」）；修复「个人隐私脱敏 ⊃ 隐私脱敏」子串误伤。`test_wb_deid_naming.py` 反向探针与条件规则正反例同步（16 passed）。
+- **publish**：`build_publish.py` 重生成 `workbench/publish/` 快照，旧 label（`隐私脱敏` / `De-identify`）残留一并清除；server.py 补 `do_HEAD`（预览面板 HEAD 探活此前 501）。
+- **复测**：三页 C1–C16 `0 findings`；schema 全量 / Node 闸门 / 分技能 pytest / Playwright 见本轮回归记录。
+
+## 「隐私脱敏」→「文档脱敏」命名裁定 + §27 子页面统一规范（C16） · 2026-11-12（不升技能版本）
+
+- **用户裁定**：「隐私脱敏」名称名实不符，改为「文档脱敏」；候选「数据脱敏」不采用（行业默认指数据库脱敏 / 常绑个人信息去标识化，且与 ct-datacheck「数据质控」混淆）。「文档脱敏」与 `docs/18-desensitize.md` 标题、§28.1 及 B 档永久裁定原话「上传的所有文档都会脱敏才会出站出域」一致。英文由误用的 `De-identification` / `De-identify` 改为 `Document Masking`。
+- **三页全量改名**：导航 / 页面主标题 / 卡片 / 状态条 / 阻断提示 / 注释及 DataCheck `config.views[deid].label_zh|en` 统一；内嵌 `CFG_EMBED` 副本由 `wb_config_embed_sync.py --sync` 同源重写。隐私层不再叫「个人隐私脱敏」，改为**独立的「个人隐私层（受试者伪名化／日期偏移）」**，仍默认关闭 / 免费版不提供。三页 + 三份 config 旧名残留扫描清零。代码标识符（`deid` 视图 id、`deid:*` i18n 键、`deid:terms`、`wb-deid*.js`、`WBDeidGate`、`deid_tabular.py`）保持不变。
+- **新增 §27**（`ct-base/references/workbench_ui.md`）：命名纪律（三候选评估表、中英对照、禁用词清单、不改的标识符）、7 项必备交付物、**中心页 + 只读状态条架构**（DataCheck 唯一词表编辑页，SDTM/ADaM 只读复用，禁止重复建编辑页）、红线文案口径、C16 交付闸门、三技能现状矩阵。§25 / §26 改为「三项并列必备交付物」并交叉引用；`docs/18-desensitize.md` §28.15 增「UI 命名统一」段。
+- **机检 / 护栏**：`workbench_page_audit.py` 新增第 13 项 `DEID-VIEW`（C16，抽为可单测的 `check_deid_view()`；禁用词清零 / 主名称 / 中心页 label 与路由 / 只读状态条与引导文案，**不设豁免**）；新建 `ct-base/tests/test_wb_deid_naming.py` 15 例（含 4 个反向探针：注入旧名、删主名、篡改中心页 label、伪造 B 档空页面经 `audit()` 端到端被抓）。
+- **文档同步**：三份 `README_zh-CN.md` 功能名 / 中心页引用 /「00 文档脱敏」卡片；`ct-base` 与 `ct-sdtm` 两份 `wb-deid.js` 注释（保持逐字节一致）。历史 CHANGELOG、§28.14「商业隐私定位」、`deid_tabular.py` 技术注释按 §27.1 保留，不算 UI 回灌。
+- **已登记未做（P1）**：`ct-datacheck/workbench/publish/workbench.config.json` 与 `publish/workbench.html` 仍带旧命名，`ct-sdtm` publish 快照另有 §26.6 漂移；按 §18.2「禁止手改快照」，须在发布前用 `build_publish.py` 重生成。**P2**：ct-datacheck 主 config `subtitle` 的「数据不出本机」与 §27.4 收紧口径冲突。另 DataCheck 示例案例（C15 豁免）本轮仍未补。
+- **验证**：三页静态机检 C1–C16 0 findings；`--check` 内嵌配置同源 ALL GREEN；pytest 分技能 sdtm 165 / adam 184+2skip / datacheck 397 / ct-base **79**（新增 C16 护栏 15 例）；闸门 Node 43/43；三份 config 全量 schema 0 error；Playwright 标准页面测试 0 findings、闸门三页三路径 ALL PASS；HTTP 运行态三页中英切换新名同步 / 旧名清零 / 闸门 installed / console errors 0，DataCheck `deid` 子页面与 ADaM `validate` 视图另单独实测；thin-links C8/C9、Coze 闭包 26 文件、契约幂等、ADaM ui_check 全过。
+- **状态**：未 push 回远端，未部署，未升 Coze 镜像版本。
+
+## §26 示例案例子页面上移为 B 档统一规范 + C15 机检 · 2026-11-12（不升技能版本）
+
+- **用户裁定**：B 档工作台除 §25 强制脱敏模块外，「示例案例」子页面也须作为统一规范写入 ct-base（参考 ct-adam / ct-sdtm 现有实现）。
+- **§25 澄清**：旧文本 `WBDeidGate.init({terms, onMapping, onBlock})` **三参写法自 C13 起废弃**，现行四参带 `compliance`（读配置副本 + `resolveCompliance()` fail-closed）；§25 增「并列必备交付物」交叉引用 §26。顺手修掉上一轮 C12 机检行的一处重复句、护栏计数 6→7。
+- **新增 §26**：适用范围、7 项必备交付物、`examples[]` 配置契约（A 类 `_zh/_en` 新增强制 / B 类裸键+`_en` 存量兼容 + 裸键兜底）、视图与交互契约、B 档红线交叉约束（零上传零出域、合成化、不得 `markMasked`、文案口径）、C15 交付闸门、三技能现状矩阵。
+- **机检 / 契约**：`workbench_page_audit.py` 第 12 项 `EXAMPLES-VIEW`（C15：examples 数据 / views / 路由 / 渲染函数 / 双语 / 语言重渲染）；`workbench.config.schema.json` 为 `examples[].items` 声明 `id`/`level` 必备与双语字段类型，ct-sdtm 副本同步；新建 `ct-base/tests/test_wb_examples_view.py` 10 例（含 2 个反向探针证明机检非恒真）。
+- **实证现状**：ct-sdtm 21 条（B 类、静态 section、`wb:langchange`→`wbRenderExamples()`）、ct-adam 20 条（A 类、动态渲染、`switchView(CUR_VIEW)`）、**ct-datacheck 0 条（P1 待补齐，C15 按 §26.6 显式豁免）**。另登记 ct-sdtm publish 快照既有漂移（21 条缺 `you_en`/`bot_en`、缺 `compliance`/`crossSkill`），发布前须用 `build_publish.py` 重生成，本轮未动。
+- **验证**：三页机检 C1–C15 0 findings；三份 config 对 schema 全量校验 0 error；C15 护栏 10/10。
+- **未做**：未补 ct-datacheck 示例案例实现，未重生成 publish 快照，未 push、未部署、未升 Coze 镜像版本。
+
+## 静态白名单漏登记修复：SDTM 页面乱字符 / B 档闸门漏装 · 2026-11-12（不升技能版本）
+
+- **现象**：本地服务打开 `http://127.0.0.1:8790/workbench.html` 显示为无样式裸文本＋破图（用户描述「乱字符」），另两页正常。
+- **根因**：`ct-sdtm/workbench/server.py` 的 `STATIC_ALLOW` 仍是旧版 6 项，页面实际外链 11 项；`wb-app.css` / `wb-thinlink.css` / `ct-ctx-sdk.js` / `wb-deid.js` / **`wb-deid-gate.js`** / `thin-links.js` / `wb-thinlink.js` 全部 404（Playwright 实测 7 条 console error）。CSS 缺失导致排版崩坏；闸门脚本 404 意味着 **B 档出域强制脱敏闸门根本没安装**，属 §28.15 / §25 红线破坏。gzip 响应经 `gzip.decompress` 验证与源文件逐字节一致、HTML 文件为正常 UTF-8 且无 mojibake，非编码问题。
+- **修复**：SDTM 白名单补齐 7 项，`_ctype` 给 `.css` / `.js` / `.svg` 补 `; charset=utf-8`；`ct-datacheck/workbench/server.py` 的 `SAFE_STATIC` 补 `/wb-deid-gate.js`（同类漏装）；`ct-adam/workbench/ct-adam-proxy.py` 的 `_MIME` 给 `.svg` 补 charset（该代理按扩展名放行，无 404 缺口）；SDTM 的 gzip 响应补 `Vary: Accept-Encoding`（原缺此头，缓存/预览通道回放压缩字节会出现字形级乱码）。
+- **护栏**：`workbench_page_audit.py` 新增第 11 项 `STATIC-ASSETS`（C14），AST 解析 `STATIC_ALLOW` / `SAFE_STATIC` / `_MIME` 三代白名单写法，校验页面全部本地 `src/href` 资产存在且被放行；`test_wb_deid_gate.py` 增 6 例（三页资产放行 + 三服务 charset 声明）。
+- **实测**：临时服务（8799 / 8798，跑完即停）下 SDTM 11 项、DataCheck 6 项资产全 200 且带 charset；两页 `WBDeidGate.state.installed=true`、`tier=B`、console errors 0；SDTM 截图恢复完整样式、logo 与中文。
+- **未做**：用户已取消三个常驻本地服务，本次未恢复、未重启；未 push 回远端，未部署，未升 Coze 镜像版本。
+
+## 工作台 / 文档 · 2026-11-12（不升技能版本）
+
+## 三项遗留缺陷收敛：ADaM 出站点 / schema 全量 / 内嵌配置同源 · 2026-11-12（不升技能版本）
+
+- **ADaM 单一 Coze 引擎出站点恢复**：11-11 切割浏览器内本地检查器时 `CozeAdam` / `CozeT` / `cozeEndpoint` 被连带删除，「合规校验 → 运行校验」抛 `ReferenceError`。按现行架构重接：仅一条远端 Coze（`skill=adam` 信封）、无 opt-in 勾选、无本地降级；端点 `coze.endpoint` 优先，http(s) 托管态缺省同源 `/api/coze`；出站 payload 一律经 B 档强制闸门。顺带修掉 `validateRun()` 中 `const text` 被脱敏结果重写导致的 `TypeError`，删除 config 残留的 `coze.enabled` 旧开关、补 `running` 双语文案；`tests/test_webguard_proxy.py` 新增 Part F 静态护栏防再次丢失。
+- **schema 全量收敛**：`ct-base/workbench/workbench.config.schema.json` 登记三技能 22 项历史扩展键（`capabilities` / `domains` / `examples` / `coze` / `lineageGraph` / `internal` / `note` 等），并修正 `crossSkill.hub` pattern（允许 `ct-sas2r`）、`lists[]` 只强制 `id`、`views[]` 兼容 `label_zh` / `label_en`、登记 `backend.url` 与 `quality.cjkCheck` / `keyAlignCheck`。三份 `workbench.config.json` 现通过 `Draft7Validator` **整份全量校验 0 error**；`ct-sdtm` 的 schema 副本与 ct-base 单一真源逐字节一致。C12 由「仅校验 compliance 子对象」升级为全量校验。
+- **内嵌配置同源 + 闸门读配置**：新增 `ct-base/scripts/wb_config_embed_sync.py`（`--check` / `--sync`，按 §18.2 深度相等判定），三页内嵌兜底副本由工具按外置 config 全量重写（SDTM `#wb-config` 由 7 键摘要 → 23 键全量；ADaM 补 `compliance` / `crossSkill` / 新 coze 字典；DataCheck 手写 JS 字面量 → 标准 JSON 全量）。三页 `WBDeidGate.init` 档位改为读配置副本，闸门组件 `resolveCompliance()` 对缺失/降级声明 fail-closed 回落 B/required——配置是只读声明，不是 opt-out 通道。
+- **机检 / 实测**：`workbench_page_audit.py` 第 9 项 C12 扩展 + 第 10 项 `CFG-EMBED`（C13）；闸门 Node 单测 43/43、`test_wb_deid_gate.py` 34 例；Playwright 三页三路径 + ADaM `CozeAdam.post` / `validateRun` 实测全通，无 ReferenceError / TypeError。
+- **未做**：本次未 push 回远端，未部署，未升 Coze 镜像版本。
+
+
+## B 档永久裁定：出域强制脱敏闸门 · 2026-11-12（不升技能版本）
+
+- **裁定**：B 档红线**永不放开**；技能包**永不发布**，只通过工作台应用界面交付；B 档工作台**必须搭载脱敏模块**，所有携带上传文档内容的出域请求一律先脱敏再放行，词表未就绪 fail-closed 阻断。规范见 ct-base `docs/18-desensitize.md` §28.15 / `references/workbench_ui.md` §25。
+- **本技能落地**：新增 `ct-base/workbench/wb-deid-gate.js` 单一真源并逐字节复制到本工作台；页面接入 `WBDeidGate.init({terms, onMapping, onBlock})`，状态条 / 00 卡 / 词表页补闸门双语文案；词表为空不再是「原样透传」，而是**阻断全部出域上传请求**（本机 127.0.0.1 工作台不受影响）。
+- **元数据**：`workbench.config.json` 增 `compliance{tier:B, deidGate:required, skillPackagePublish:forbidden}`；`app.config.json` 增同口径标记；`hub/config/workers.tsv` 注明三行只是工作台应用反代参数、不代表技能包发布。schema 增 `compliance` 对象。
+- **机检 / 实测**：`workbench_page_audit.py` 新增第 9 项 `B-DEID-GATE`（C12）；`ct-base/tests/test_wb_deid_gate.js` 36 断言 + `test_wb_deid_gate.py` 20 例；Playwright 三页三路径实测通过（无词表阻断且零网络调用 / 配词表后 body 含占位符 / 本机 `/api` 原样放行）。
+- **文案收紧**：旧「云端计算须显式 opt-in 且限已脱敏数据」统一改为「仅已脱敏数据可出域、无 opt-out」；契约真源 `_contract_index.json` 升 1.4.1 并重渲染 `coze_contract.md`，`DEPLOY.md` 同步。SDTM 映射链路保持原始取值**仅在本机运行时成立**，在线部署态同受闸门约束。
+- **未做**：本次未 push 回远端；镜像版本号三处仍为 1.3.3，部署前须按 §20 同步升版。
+
+- **§24 薄连接接线**：`crossSkill(role=leaf, hub=ct-sas2r)` + `thin-links.js/json` + `wb-thinlink.js|css` + `data-skill` / mount 节点；新增「规则分配纪律」双语文案、三态连接 pill、ct-ctx 共享词表与顶栏尺寸基线。
+- **语言事件（本轮补齐）**：`wbToggleLang()` 派发 `wb:langchange`（§24.4 / C11）。
+- **发布元数据（本轮补齐）**：新建 `workbench/app.config.json`，`appId` / `deployedAt` 留空待平台回填，`domainPrefix=ct-adam`；`hub/config/workers.tsv` 已有 pending 登记。`workbench/publish/` 载荷尚未生成，发布前须先建载荷并核对 §13.7 / §20。
+- **作用域说明**：ADaM 是 ct-sas2r 五域叶子之一，故声明 `crossSkill`；DataCheck 不在契约内，按 §24.5 不声明。
+- **既有失败修复（本轮补齐）**：11-12 远端同步把已归档的 `workbench/local_engine.py` 与 `tests/test_adam_local_engine.py` 带回工作位置，4 个 `/api/build|validate|define` 端点用例与「仅 `/api/coze` 透传」的 proxy 冲突（响应体无 `status` 字段）而失败。按 11-11 同一裁定二次归档到 `_archive/local_engine_20261111/*.restored_20261112`——纯 Move，未删除、未覆盖，与 11-11 原副本 MD5 逐字节一致；`tests/test_webguard_proxy.py` 新增 Part E 两条护栏（`test_local_engine_not_restored` / `test_proxy_has_no_local_compute_routes`），机检归档物不得回灌、proxy 不得复活本地计算路由。验证：180 passed / 2 skipped（此前 193 passed / 4 failed / 2 skipped）。
+
+## 2026-11-11 · 工作台商业脱敏共享化（对齐 DataCheck 集中管理决议）
+
+- 校验评分视图移除独立商业脱敏配置块（v-deid 开关 / v-deidTerms 词表框 / 伪名化、日期偏移两隐私选项）——词表集中管理归 DataCheck「隐私脱敏」页，本页改为只读消费。
+- 接入 ct-ctx SDK（ct-ctx-sdk.js + store.html 本地联调拷贝）：init 时拉取共享词表 `deid:terms`（值形 {text,ts,app}）→ `#v-deidHint` 状态行显示词条数；CTX.onChange 跨页实时刷新（DataCheck 侧改动 → 本页自动生效）；store 页不可达 1.5s 后兜底重取；CTX 无词表时回退遗留键 `wb.adam.deidTerms`（只读，不回写）。
+- 隐私层（伪名化/日期偏移）恒为关——免费版不提供，与 DataCheck deidFlags 同口径。
+- **根治预存 bug ×2**：① `WBDEID.applyText.termRepl` 用数组解构 `[t,code]` 解构 `{t,code}` 对象元素，词表非空时第一条即抛 "not iterable"（此前词表为空永不触发）；② `rows.map` 中 `v=termRepl(v)` 结果未落地——`else nr[c]=raw` 回写原始值，privacy/dateShift 关闭时词表替换全部丢失。
+- 验证：新增 tests/e2e_adam_deid_shared.mjs 10/0（配置块移除/共享说明/遗留键回退/跨页 onChange/词表命中与回映射）；八视图全渲染 0 pageerror；内联脚本 node --check 通过。
+
+## 2026-11-11 · A 路线 ADaM 族承接 + 三技能规则分配纪律
+
+> 背景：DataCheck 工作台规则扩展路线 A 原提案把 ADaM 族（ADSL/ADAE/BLFL/TRTEMFL）
+> 放进 ct-datacheck；按用户决议「规则应在 SDTM/ADaM/DataCheck 三技能间合理分配，
+> 不跨技能设规则」，ADaM 族改由本技能承接（契约层现状已覆盖 BLFL=ABLFL/TRTEMFL，
+> 本次补缺口两条），ct-datacheck 只保留跨域续编（DC.111-113）与域无关数据质量
+> （DC.201-203）。
+
+- **ADAE-R007 主分析记录须有编码术语**（error，missing_link：AEDECOD 空但 ANL01FL=Y）：
+  ANL01FL=Y 的记录须有已编码术语；引擎无 MedDRA 时回退 AETERM，本规则约束回退后仍非空。
+- **ADAE-R008 严重不良事件标志取值域**（error，value_in：AESER∈{Y,N,""}）。
+- `references/rule_registry.json` 由 `build_rule_registry.py` 重生成（内部契约 30 → 32 条）。
+- 验证：`rule_contract.py --self-test` 全部通过（ADAE 边界 4 行 + 规则验收 8 条零失败）。
+- ct-sdtm `references/rule_registry.json` notes 同步登记分配纪律（SDTM 单域语义规则
+  只在 ct-sdtm CG/CUSTOM 轨）。
+
+## 0.9.7 — 2026-10-30 · PharmaSUG 2026 AI-278 二次深读增量（K5 研究上下文 / K6 血缘变更检测 / 跨技能血缘契约）
+
+> 触发：AI-278 一手 PDF 深读（11 页，tier 由 wechat-secondhand 升为 conference）。
+> 首轮（2026-10-08）已吸收 K1 伪代码 / K2 规则契约 / K3 LLM 兜底 / K4 血缘，本次为**增量**——
+> 且发现该论文当时未登记 `ct-update/references/paper_ledger.json`，已补登记（防重复深读）。
+
+- **K5 研究上下文准备（P1-3，`scripts/study_context.py`，新增 17 测试）**：落地 §22.23（原为「规划」）。
+  Protocol/SAP → 语义分块（4 类标题识别：Markdown / 数字编号 / Section / 全大写）→ 双层检索
+  （标题级加权 0.5 + 内容级 0.3 + 正则 0.2）→ 七类派生参数抽取（人群定义 / TEAE 窗 / 基线规则 /
+  访视窗 / 日期插补 / 治疗组 / 终点），每条候选带 evidence（文档 + 标题路径 + 原文片段）。
+  - **🛡️ 分数纪律**：`match_score` 明定义为检索匹配度，随结果输出 `score_formula` 与免责声明
+    （「非准确率、非校准概率，不得作验收阈值」）——针对 AI-278 Figure 3 的 0.74 无计算方法、
+    无校准结果这一**论文自身缺陷**设的反面防线。
+  - **🔴 人机边界**：`status` 恒 `PENDING`，只产候选不代判，交 `ai_suggestion_adjudicate.py` 裁决。
+  - **B 档适配**：论文用云端嵌入稠密检索；改为纯本地确定性词项检索，零联网。
+- **K6 血缘快照与离线变更检测（P1-2，`metadata_lineage.py` 增 `--snapshot` / `--diff` / `--txn-log` / `--fail-on-change`，新增 10 测试）**：
+  AI-278 的 Detection / Notification 依赖企业平台常驻服务，本技能无 daemon → 等价改造为
+  「两次快照比对 → 变更概览 + 影响传播（传递闭包）+ 待办清单（严重度排序 / owner 待分配 / status PENDING）」；
+  `--txn-log` 提供 append-only 事务日志（对应论文 timestamped transaction logs）。
+  - ⚠️ **实测修复**：初版 `unchanged` 用文件声明的 `graph_hash` 比较，手改 edges 不更新 hash 即被判
+    「无变化」（绕过）。改为**按内容重算**哈希，并对声明值不符标记 `hash_mismatch` 告警。
+- **跨技能血缘契约 v1.0（P1-1，新增 9 测试）**：`ct-base/references/lineage_contract.md` 立四层节点 ID
+  规范与 `*-lineage-bundle.json` 交接格式；`metadata_lineage.py --tfl-consumers` 加载 ct-tlf 真实消费清单，
+  内置 `ADAM_TFL_CONSUMERS`（11 条硬编码）降为缺省回退，打通「改 ADaM 变量 → 影响哪张 TFL」断点。
+  ct-sdtm 侧 bundle 产出按契约待实现。
+- **顺手修复**：路径白名单正则放行 `~`（Windows 8.3 短名 `WINTON~1` 实测误拒合法临时目录）；
+  `load_p21_rule_index()` 文件句柄未关闭（ResourceWarning）。
+- **验证**：ct-adam 全量 `unittest discover` **180 通过 / 0 失败**（新增 36）；ct-tlf 22 通过。
+- **版本同步**：SKILL.md `0.9.6` → `0.9.7`（§3.7 / §3.8 / CLI 示例 / §11 已同步）。
+
 ## 0.9.6 — 2026-10-26 · §22.23 RAG 方案结构化提取（规划层）
 
 - **§22.23 P0·h RAG 方案结构化提取**（SKILL.md §10）：方案 PDF→ADaM 派生规则抽取；RAG 优先独立 LLM（准确率 89.0% vs 62.6%）。

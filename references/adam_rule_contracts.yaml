@@ -187,6 +187,18 @@ datasets:
         variables: [AOCCFL, USUBJID]
         check: {type: unique_flag, var: AOCCFL, value: "Y", by: [USUBJID]}
         reference: "ADaMIG v1.1 §4（subject 级首次发生唯一）"
+      - id: ADAE-R007
+        title: 主分析记录须有编码术语
+        severity: error
+        variables: [AEDECOD, ANL01FL]
+        check: {type: missing_link, src: AEDECOD, dst: ANL01FL}
+        reference: "ADaMIG v1.1 §4（ANL01FL=Y 的记录须有已编码术语；引擎无 MedDRA 时回退 AETERM，此规则约束回退后仍非空）"
+      - id: ADAE-R008
+        title: 严重不良事件标志取值域
+        severity: error
+        variables: [AESER]
+        check: {type: value_in, var: AESER, allowed: ["Y", "N", ""]}
+        reference: "ADaMIG v1.1 §4（AESER∈{Y,N}，缺失留空）"
     boundary_cases:
       - id: ADAE-BC001
         title: >-

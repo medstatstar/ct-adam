@@ -1,0 +1,47 @@
+{
+  "$schema": "../ct-base/testing/ctqa.config.schema.json",
+  "skill": "ct-adam",
+  "workbench": {
+    "dir": "workbench",
+    "entry": "workbench.html"
+  },
+  "prompt": {},
+  "static": {
+    "i18n_object": null,
+    "python_files": [
+      "scripts/adam_assert.py",
+      "scripts/adam_build.py",
+      "scripts/p21_check.py",
+      "scripts/rule_contract.py",
+      "scripts/wb_ui_check.py"
+    ],
+    "cjk_allow": [
+      "console\\.",
+      "prompt\\("
+    ]
+  },
+  "layers": {
+    "enable": [
+      "W0",
+      "W1"
+    ]
+  },
+  "env": {
+    "python": "C:/Tools/anaconda3/python.exe"
+  },
+  "output": {
+    "report_dir": "tests/_ctqa_reports"
+  },
+  "skill_tests": [
+    {
+      "layer": "W1",
+      "title": "ADaM 计算 / 规则契约 / Define-XML / P21 / 血缘（pytest 逐条）",
+      "mode": "pytest",
+      "target": "tests",
+      "python": "C:/Tools/anaconda3/python.exe",
+      "severity": "P1",
+      "timeout": 600,
+      "_note": "原配置指向 scripts/adam_assert.py、p21_check.py、sdtm_preflight.py 等 CLI 工具，它们需要 --adam-dir 等输入参数，不是自测入口；真正的测试在 tests/ 下（142 通过 / 2 跳过）"
+    }
+  ]
+}

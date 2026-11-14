@@ -1,6 +1,6 @@
 {
   "skill": "ct-adam",
-  "version": "0.9.5",
+  "version": "0.9.7",
   "title": {
     "zh": "ADaM 分析数据集工作台",
     "en": "ADaM Analysis Dataset Workbench"
@@ -679,9 +679,9 @@
       "level": 1,
       "title_zh": "端到端递交流水线",
       "title_en": "End-to-end submission pipeline",
-      "you": "把 data/sdtm 目录下的合规 SDTM 推导成 ADaM，并跑 合规校验、导出 XPT 与 Define-XML，最后出验收报告。",
-      "bot": "已执行完整流水线：① SDTM 输入预检通过（USUBJID 齐备、序号唯一）→ ② 主引擎推导并串联合规校验，产出 ADSL/BDS/OCCDS（无 Reject）→ ③ XPT 导出写出 adam_*.xpt（v5）→ ④ Define-XML 导出产出 define.xml（ADaM 子集）→ ⑤ 四段式验收报告（执行门控：Reject=0，放行）。全部本地完成，数据不出域。",
+      "you_zh": "把 data/sdtm 目录下的合规 SDTM 推导成 ADaM，并跑 合规校验、导出 XPT 与 Define-XML，最后出验收报告。",
       "you_en": "Derive ADaM from the compliant SDTM under data/sdtm, run compliance validation, export XPT and Define-XML, then produce the acceptance report.",
+      "bot_zh": "已执行完整流水线：① SDTM 输入预检通过（USUBJID 齐备、序号唯一）→ ② 主引擎推导并串联合规校验，产出 ADSL/BDS/OCCDS（无 Reject）→ ③ XPT 导出写出 adam_*.xpt（v5）→ ④ Define-XML 导出产出 define.xml（ADaM 子集）→ ⑤ 四段式验收报告（执行门控：Reject=0，放行）。全部本地完成，数据不出域。",
       "bot_en": "Full pipeline executed: (1) SDTM input preflight passed (USUBJID complete, sequence unique) -> (2) main engine derived and chained compliance validation, producing ADSL/BDS/OCCDS (no Reject) -> (3) XPT export wrote adam_*.xpt (v5) -> (4) Define-XML export produced define.xml (ADaM subset) -> (5) four-section acceptance report (execution gate: Reject=0, released). All local; data never leaves the machine."
     },
     {
@@ -689,9 +689,9 @@
       "level": 1,
       "title_zh": "合规校验与 Data Fitness Score",
       "title_en": "Compliance validation & Data Fitness Score",
-      "you": "只校验已生成的 ADaM 目录，告诉我适不适合递交，并给个评分。",
-      "bot": "已跑全量合规校验：命中 3 Error（ADSL.PROTVER 缺失、ADLB.AVALC 空、ADVS 重复 USUBJID+PARAMCD）、0 Reject、11 Warning。Data Fitness Score = 64 → 评级 C（待改进·存在 Error）。报告已如实披露：T1 七类检查器全执行；label-length 因无本地 CDISC 元数据未执行，不计入评分。",
+      "you_zh": "只校验已生成的 ADaM 目录，告诉我适不适合递交，并给个评分。",
       "you_en": "Validate only the generated ADaM directory, tell me whether it is submittable, and give a score.",
+      "bot_zh": "已跑全量合规校验：命中 3 Error（ADSL.PROTVER 缺失、ADLB.AVALC 空、ADVS 重复 USUBJID+PARAMCD）、0 Reject、11 Warning。Data Fitness Score = 64 → 评级 C（待改进·存在 Error）。报告已如实披露：T1 七类检查器全执行；label-length 因无本地 CDISC 元数据未执行，不计入评分。",
       "bot_en": "Full compliance validation run: 3 Errors hit (ADSL.PROTVER missing, ADLB.AVALC empty, duplicate USUBJID+PARAMCD in ADVS), 0 Reject, 11 Warning. Data Fitness Score = 64 -> grade C (needs work - has Errors). Coverage disclosed honestly: all seven T1 checkers executed; label-length not executed (no local CDISC metadata) and excluded from scoring."
     },
     {
@@ -699,9 +699,9 @@
       "level": 1,
       "title_zh": "多市场合规裁剪（FDA/PMDA/NMPA）",
       "title_en": "Multi-market severity (FDA/PMDA/NMPA)",
-      "you": "同一份 ADaM 我想分别看 FDA、PMDA、NMPA 三个监管下的校验结论。",
-      "bot": "已按 FDA / PMDA / NMPA 三条监管基线分别校验：规则的严重级随监管当局不同——同一条规则在 FDA 为 Warning、在 PMDA 为 Error；最终评分 A(FDA 92)/B(PMDA 81)/C(NMPA 68)。建议以最严监管（NMPA）为递交基线。",
+      "you_zh": "同一份 ADaM 我想分别看 FDA、PMDA、NMPA 三个监管下的校验结论。",
       "you_en": "For the same ADaM I want validation conclusions under FDA, PMDA and NMPA separately.",
+      "bot_zh": "已按 FDA / PMDA / NMPA 三条监管基线分别校验：规则的严重级随监管当局不同——同一条规则在 FDA 为 Warning、在 PMDA 为 Error；最终评分 A(FDA 92)/B(PMDA 81)/C(NMPA 68)。建议以最严监管（NMPA）为递交基线。",
       "bot_en": "Validated against three separate baselines - FDA / PMDA / NMPA: rule severity differs by authority, so the same rule is a Warning under FDA but an Error under PMDA; final scores A (FDA 92) / B (PMDA 81) / C (NMPA 68). Recommend using the strictest authority (NMPA) as the submission baseline."
     },
     {
@@ -709,9 +709,9 @@
       "level": 2,
       "title_zh": "构建 ADSL 并派生治疗分组",
       "title_en": "Build ADSL with treatment arms",
-      "you": "只构建 ADSL，治疗组用 TRT01A=『试验药高/低/安慰剂』，分析人群含 ITT 与 PP。",
-      "bot": "已产出 adam_adsl.csv（N=240）。派生 TRT01A/TRT01P（基于 EPOCH+EX 暴露）、ITTFL/PPFL 分析标志、基线协变量（AGE/SEX 来自 DM）。SRCDOM/SRCSEQ 溯源列完整，ABLFL 在 ADLB 中每参数唯一。",
+      "you_zh": "只构建 ADSL，治疗组用 TRT01A=『试验药高/低/安慰剂』，分析人群含 ITT 与 PP。",
       "you_en": "Build ADSL only, treatment groups from TRT01A = 'high/low/placebo', analysis populations ITT and PP.",
+      "bot_zh": "已产出 adam_adsl.csv（N=240）。派生 TRT01A/TRT01P（基于 EPOCH+EX 暴露）、ITTFL/PPFL 分析标志、基线协变量（AGE/SEX 来自 DM）。SRCDOM/SRCSEQ 溯源列完整，ABLFL 在 ADLB 中每参数唯一。",
       "bot_en": "Produced adam_adsl.csv (N=240). Derived TRT01A/TRT01P (from EPOCH + EX exposure), ITTFL/PPFL analysis flags, and baseline covariates (AGE/SEX from DM). SRCDOM/SRCSEQ traceability columns complete; ABLFL unique per parameter in ADLB."
     },
     {
@@ -719,9 +719,9 @@
       "level": 2,
       "title_zh": "构建 BDS（ADLB）含基线/变更",
       "title_en": "Build BDS (ADLB) with baseline/change",
-      "you": "把实验室 LB 转成 ADLB，要带基线值、百分比变更，以及 ABLFL 基准标志。",
-      "bot": "已产出 adam_adlb.csv（PARAMCD=ALT/AST/CREA…）。派生 AVAL/AVALC、ABLFL（每参数首次访视=Y）、BASE（基线观测）、CHG（观测-基线）、PCHG（百分比变更）。空 BASE/CHG 在缺失基线记录中如实留空（不臆造）。",
+      "you_zh": "把实验室 LB 转成 ADLB，要带基线值、百分比变更，以及 ABLFL 基准标志。",
       "you_en": "Convert lab LB to ADLB with baseline values, percent change, and the ABLFL baseline flag.",
+      "bot_zh": "已产出 adam_adlb.csv（PARAMCD=ALT/AST/CREA…）。派生 AVAL/AVALC、ABLFL（每参数首次访视=Y）、BASE（基线观测）、CHG（观测-基线）、PCHG（百分比变更）。空 BASE/CHG 在缺失基线记录中如实留空（不臆造）。",
       "bot_en": "Produced adam_adlb.csv (PARAMCD=ALT/AST/CREA...). Derived AVAL/AVALC, ABLFL (first visit per parameter = Y), BASE (baseline observation), CHG (observation - baseline), PCHG (percent change). Empty BASE/CHG are left blank where a baseline record is missing (never fabricated)."
     },
     {
@@ -729,9 +729,9 @@
       "level": 2,
       "title_zh": "构建 ADTTE（生存计时）",
       "title_en": "Build ADTTE (time-to-event)",
-      "you": "做无进展生存期 PFS 的 ADTTE。",
-      "bot": "已产出 adam_adtte.csv（PARAMCD=TTE PFS）。CNSR/EVENT 计时：事件编码命中（疾病进展/死亡）→ EVENT=1、CNSR=0；仅审查→EVENT=0、CNSR=1；ADTTE 为天。ADTTE 已并入主引擎（按常规数据集构建即可产出），专用推导保留为兜底能力。",
+      "you_zh": "做无进展生存期 PFS 的 ADTTE。",
       "you_en": "Build an ADTTE for progression-free survival (PFS).",
+      "bot_zh": "已产出 adam_adtte.csv（PARAMCD=TTE PFS）。CNSR/EVENT 计时：事件编码命中（疾病进展/死亡）→ EVENT=1、CNSR=0；仅审查→EVENT=0、CNSR=1；ADTTE 为天。ADTTE 已并入主引擎（按常规数据集构建即可产出），专用推导保留为兜底能力。",
       "bot_en": "Produced adam_adtte.csv (PARAMCD=TTE PFS). CNSR/EVENT timing: an event code hit (disease progression/death) -> EVENT=1, CNSR=0; censored only -> EVENT=0, CNSR=1; ADTTE is in days. ADTTE is merged into the main engine (built like any regular dataset); the dedicated derivation is kept as a fallback capability."
     },
     {
@@ -739,9 +739,9 @@
       "level": 2,
       "title_zh": "构建 ADRS（疗效响应）",
       "title_en": "Build ADRS (response)",
-      "you": "基于 RECIST 评估做疗效响应 ADRS。",
-      "bot": "已产出 adam_adrs.csv（PARAMCD=BOR）。派生 AVALC（CR/PR/SD/PD/NE 最佳总体缓解）、AVAL（按锚定数值）、响应标志 AVALC*/FL。OCCDS 结构：ASTDT/AENDT/ATPT 完整。",
+      "you_zh": "基于 RECIST 评估做疗效响应 ADRS。",
       "you_en": "Build a response ADRS from RECIST assessments.",
+      "bot_zh": "已产出 adam_adrs.csv（PARAMCD=BOR）。派生 AVALC（CR/PR/SD/PD/NE 最佳总体缓解）、AVAL（按锚定数值）、响应标志 AVALC*/FL。OCCDS 结构：ASTDT/AENDT/ATPT 完整。",
       "bot_en": "Produced adam_adrs.csv (PARAMCD=BOR). Derived AVALC (CR/PR/SD/PD/NE best overall response), AVAL (anchored numeric), and response flags AVALC*/FL. OCCDS structure: ASTDT/AENDT/ATPT complete."
     },
     {
@@ -749,9 +749,9 @@
       "level": 2,
       "title_zh": "SDTM 输入预检拦截",
       "title_en": "SDTM input preflight gate",
-      "you": "推导前先帮我确认 SDTM 输入齐不齐。",
-      "bot": "SDTM 输入预检完成：Reject 0，发现 2 Warning（LB 中 3 条 LBDTC 非 ISO 8601、VS 缺序号唯一约束）。输入门通过，可继续推导；CI 中 Reject 级会退出码 1 阻断。",
+      "you_zh": "推导前先帮我确认 SDTM 输入齐不齐。",
       "you_en": "Before deriving, confirm whether the SDTM input is complete.",
+      "bot_zh": "SDTM 输入预检完成：Reject 0，发现 2 Warning（LB 中 3 条 LBDTC 非 ISO 8601、VS 缺序号唯一约束）。输入门通过，可继续推导；CI 中 Reject 级会退出码 1 阻断。",
       "bot_en": "SDTM input preflight complete: Reject 0, 2 Warnings found (3 non-ISO-8601 LBDTC values in LB, VS missing a sequence-uniqueness constraint). Input gate passed, derivation can continue; a Reject in CI exits with code 1 and blocks."
     },
     {
@@ -759,9 +759,9 @@
       "level": 2,
       "title_zh": "导出 Define-XML（ADaM 子集）",
       "title_en": "Export Define-XML (ADaM subset)",
-      "you": "把 ADaM 数据集导出成 Define-XML，含 ADaM→SDTM 溯源。",
-      "bot": "Define-XML 导出产出 define.xml：ItemGroupDef 按 def:Class 标注 ADSL/BDS/OCCDS；ItemDef 含 Origin（ADaM 派生/预定义、CRF 收集）；CommentDef 链接 ADaM 变量到源 SDTM 域。注意：这是 ADaM 子集，统一整份 define 由 ct-base 套件/ct-submission 拥有。",
+      "you_zh": "把 ADaM 数据集导出成 Define-XML，含 ADaM→SDTM 溯源。",
       "you_en": "Export the ADaM datasets as Define-XML including ADaM -> SDTM traceability.",
+      "bot_zh": "Define-XML 导出产出 define.xml：ItemGroupDef 按 def:Class 标注 ADSL/BDS/OCCDS；ItemDef 含 Origin（ADaM 派生/预定义、CRF 收集）；CommentDef 链接 ADaM 变量到源 SDTM 域。注意：这是 ADaM 子集，统一整份 define 由 ct-base 套件/ct-submission 拥有。",
       "bot_en": "Define-XML export produced define.xml: ItemGroupDef labelled ADSL/BDS/OCCDS via def:Class; ItemDef carries Origin (ADaM-derived/predefined, CRF-collected); CommentDef links ADaM variables to source SDTM domains. Note: this is an ADaM subset; the unified full define is owned by the ct-base suite / ct-submission."
     },
     {
@@ -769,9 +769,9 @@
       "level": 2,
       "title_zh": "变量血缘与变更影响",
       "title_en": "Variable lineage & impact",
-      "you": "如果我要改 LB.STRESN 的单位处理，会影响哪些 ADaM 变量？",
-      "bot": "变量级血缘影响分析：改动 LB.STRESN 影响 ADLB.AVAL/ BASE/ CHG/ PCHG 及 ADVS 同源链（共 5 个下游节点）。另：ADLB.AVAL 挂接 275 条域级 合规规则 + 5 条变量名命中（AD0132/AD0133…）。审阅者可在血缘视图直接下钻。",
+      "you_zh": "如果我要改 LB.STRESN 的单位处理，会影响哪些 ADaM 变量？",
       "you_en": "If I change the unit handling of LB.STRESN, which ADaM variables are affected?",
+      "bot_zh": "变量级血缘影响分析：改动 LB.STRESN 影响 ADLB.AVAL/ BASE/ CHG/ PCHG 及 ADVS 同源链（共 5 个下游节点）。另：ADLB.AVAL 挂接 275 条域级 合规规则 + 5 条变量名命中（AD0132/AD0133…）。审阅者可在血缘视图直接下钻。",
       "bot_en": "Variable-level lineage impact analysis: changing LB.STRESN affects ADLB.AVAL / BASE / CHG / PCHG and the same-source chain in ADVS (5 downstream nodes in total). Also: ADLB.AVAL is indexed against 275 domain-level compliance rules plus 5 variable-name hits (AD0132/AD0133...). Reviewers can drill down directly in the lineage view."
     },
     {
@@ -779,9 +779,9 @@
       "level": 2,
       "title_zh": "研究级验收报告",
       "title_en": "Research-grade acceptance report",
-      "you": "出一份能交审阅者的验收报告。",
-      "bot": "验收报告已产出：① 数据集统计（5 个 ADaM、行数、变量数）② 校验摘要（Fitness 78/B）③ 规则命中明细（引用权威规则 code 与 severity，非 message 解析）④ 执行门控（Reject=0 → 放行）。自动加载规则契约、内部跑合规校验。",
+      "you_zh": "出一份能交审阅者的验收报告。",
       "you_en": "Produce an acceptance report I can hand to a reviewer.",
+      "bot_zh": "验收报告已产出：① 数据集统计（5 个 ADaM、行数、变量数）② 校验摘要（Fitness 78/B）③ 规则命中明细（引用权威规则 code 与 severity，非 message 解析）④ 执行门控（Reject=0 → 放行）。自动加载规则契约、内部跑合规校验。",
       "bot_en": "Acceptance report produced: (1) dataset statistics (5 ADaM datasets, row and variable counts) (2) validation summary (Fitness 78/B) (3) rule-hit detail (citing authoritative rule code and severity, not message parsing) (4) execution gate (Reject=0 -> released). Rule contracts loaded automatically; compliance validation run internally."
     },
     {
@@ -789,9 +789,9 @@
       "level": 3,
       "title_zh": "CI 门禁与自动化",
       "title_en": "CI gate & automation",
-      "you": "我们想在 CI 里跑校验，Reject/Error 就阻断构建。",
-      "bot": "已配置门禁：主引擎推导校验（Reject 未清零即阻断）+ SDTM 预检（Reject 即阻断）+ 合规校验（JSON 机读输出）。组合可在流水线中判据：Reject/Error → 阻断；Warning → 记录。",
+      "you_zh": "我们想在 CI 里跑校验，Reject/Error 就阻断构建。",
       "you_en": "We want to run validation in CI and block the build on Reject/Error.",
+      "bot_zh": "已配置门禁：主引擎推导校验（Reject 未清零即阻断）+ SDTM 预检（Reject 即阻断）+ 合规校验（JSON 机读输出）。组合可在流水线中判据：Reject/Error → 阻断；Warning → 记录。",
       "bot_en": "Gate configured: main-engine derivation validation (blocks if Rejects remain) + SDTM preflight (blocks on Reject) + compliance validation (JSON machine-readable output). The composite pipeline criterion: Reject/Error -> block; Warning -> record."
     },
     {
@@ -799,9 +799,9 @@
       "level": 3,
       "title_zh": "中医（TCM）扩展",
       "title_en": "TCM extension",
-      "you": "这是个中医临床试验，证候/方剂也要进 ADaM。",
-      "bot": "已加载 spec/adam_spec_tcm.yaml：SYNDTYPE（证候类型）、SYNDSCORE（证候积分）、SYNDEFF（证候疗效）、TMHIST（中医病史）、FORMULACD（方剂代码）、SYNDCHG（证候转归）写入 OCCDS 结构。生成 Define-XML 时一并导出元数据。",
+      "you_zh": "这是个中医临床试验，证候/方剂也要进 ADaM。",
       "you_en": "This is a TCM clinical trial; syndromes and formulae must also go into ADaM.",
+      "bot_zh": "已加载 spec/adam_spec_tcm.yaml：SYNDTYPE（证候类型）、SYNDSCORE（证候积分）、SYNDEFF（证候疗效）、TMHIST（中医病史）、FORMULACD（方剂代码）、SYNDCHG（证候转归）写入 OCCDS 结构。生成 Define-XML 时一并导出元数据。",
       "bot_en": "Loaded spec/adam_spec_tcm.yaml: SYNDTYPE (syndrome type), SYNDSCORE (syndrome score), SYNDEFF (syndrome efficacy), TMHIST (TCM history), FORMULACD (formula code) and SYNDCHG (syndrome transition) written into the OCCDS structure. Metadata is exported together when Define-XML is generated."
     },
     {
@@ -809,9 +809,9 @@
       "level": 3,
       "title_zh": "诚实覆盖率与 CORE 分歧",
       "title_en": "Honest coverage & CORE divergence",
-      "you": "你们的校验覆盖到底到什么程度？和官方 CORE 会不会不一致？",
-      "bot": "覆盖率：T1（结构/空值/重复/标志）已执行并计分；label-length 等 T2-T3 因无本地 CDISC 元数据未执行，报告明确标注、不计入评分——绝不藏覆盖率。CORE 分歧：内置分歧登记册按三分区（一致/分歧/未裁定）记录并与版本钉扎联动；CORE 仅开发期交叉验证，不入运行时路径。",
+      "you_zh": "你们的校验覆盖到底到什么程度？和官方 CORE 会不会不一致？",
       "you_en": "How far does your validation actually cover? Will it disagree with official CORE?",
+      "bot_zh": "覆盖率：T1（结构/空值/重复/标志）已执行并计分；label-length 等 T2-T3 因无本地 CDISC 元数据未执行，报告明确标注、不计入评分——绝不藏覆盖率。CORE 分歧：内置分歧登记册按三分区（一致/分歧/未裁定）记录并与版本钉扎联动；CORE 仅开发期交叉验证，不入运行时路径。",
       "bot_en": "Coverage: T1 (structure/null/duplicate/flags) executed and scored; label-length and other T2-T3 checks are not executed locally for lack of CDISC metadata, are explicitly reported as such, and are excluded from scoring - coverage is never hidden. CORE divergence: the built-in divergence log records it in three zones (consistent/diverged/undecided) linked to version pinning; CORE is dev-time cross-validation only and is not in the runtime path."
     },
     {
@@ -819,9 +819,9 @@
       "level": 3,
       "title_zh": "增量/部分推导",
       "title_en": "Incremental / partial derivation",
-      "you": "我先只推导 ADSL 和 ADLB，ADVS 和 ADTTE 后面再补。",
-      "bot": "第1轮产出 ADSL/ADLB；第2轮补 ADVS/ADTTE（继承既有、未重做）。每轮独立产物与溯源证据链，可用验收报告或血缘分析做轮次间差异比对。增量推导不破坏已交付数据集的稽查轨迹。",
+      "you_zh": "我先只推导 ADSL 和 ADLB，ADVS 和 ADTTE 后面再补。",
       "you_en": "I will derive only ADSL and ADLB first; ADVS and ADTTE come later.",
+      "bot_zh": "第1轮产出 ADSL/ADLB；第2轮补 ADVS/ADTTE（继承既有、未重做）。每轮独立产物与溯源证据链，可用验收报告或血缘分析做轮次间差异比对。增量推导不破坏已交付数据集的稽查轨迹。",
       "bot_en": "Round 1 produced ADSL/ADLB; round 2 adds ADVS/ADTTE (inheriting existing work, not redone). Each round has independent outputs and a traceability evidence chain, so round-to-round differences can be compared via the acceptance report or lineage analysis. Incremental derivation never breaks the audit trail of already-delivered datasets."
     },
     {
@@ -829,9 +829,9 @@
       "level": 3,
       "title_zh": "XPT 导出与溯源汇总",
       "title_en": "XPT export & traceability",
-      "you": "导出可递交 XPT，并给我一份变量级溯源汇总。",
-      "bot": "XPT 导出写出 adam_*.xpt（v5，纯标准库，无需第三方库，可被 SAS/R/SPSS 读取）。traceability 产出 traceability.csv：逐变量标注来源域/列与派生路径（MAP.SPEC/ALIAS/DERIVE/NONE），对齐 ALCOA++ 稽查要求。",
+      "you_zh": "导出可递交 XPT，并给我一份变量级溯源汇总。",
       "you_en": "Export submittable XPT and give me a variable-level traceability summary.",
+      "bot_zh": "XPT 导出写出 adam_*.xpt（v5，纯标准库，无需第三方库，可被 SAS/R/SPSS 读取）。traceability 产出 traceability.csv：逐变量标注来源域/列与派生路径（MAP.SPEC/ALIAS/DERIVE/NONE），对齐 ALCOA++ 稽查要求。",
       "bot_en": "XPT export wrote adam_*.xpt (v5, pure standard library, no third-party dependency, readable by SAS/R/SPSS). traceability produced traceability.csv: per-variable source domain/column and derivation path (MAP.SPEC/ALIAS/DERIVE/NONE), aligned with ALCOA++ audit requirements."
     },
     {
@@ -839,9 +839,9 @@
       "level": 2,
       "title_zh": "CORE 官方规则外置校验（可选）",
       "title_en": "CORE official-rule external validation (optional)",
-      "you": "在 合规校验之外，再用 CDISC CORE 官方规则引擎核一遍 ADaM，作为递交前交叉验证。",
-      "bot": "已按你的要求追加 CDISC CORE 官方规则交叉验证：官方规则引擎在本机离线真跑 ADaMIG 开源规则 605 条（规则 ID ADxxxx），产出 CORE 校验报告。命中若干条（如 AD0321 数据集名/标签一致性），均已登记入递交前审核清单待复核——Reject 级门控仍由 合规校验裁决，CORE 命中不改结论。引擎未就绪时会明确告知并降级，主流程不受影响。",
+      "you_zh": "在 合规校验之外，再用 CDISC CORE 官方规则引擎核一遍 ADaM，作为递交前交叉验证。",
       "you_en": "Besides compliance validation, cross-check the ADaM with the official CDISC CORE rules engine as pre-submission verification.",
+      "bot_zh": "已按你的要求追加 CDISC CORE 官方规则交叉验证：官方规则引擎在本机离线真跑 ADaMIG 开源规则 605 条（规则 ID ADxxxx），产出 CORE 校验报告。命中若干条（如 AD0321 数据集名/标签一致性），均已登记入递交前审核清单待复核——Reject 级门控仍由 合规校验裁决，CORE 命中不改结论。引擎未就绪时会明确告知并降级，主流程不受影响。",
       "bot_en": "Added the official CDISC CORE cross-validation as requested: the official rules engine ran the 605 open ADaMIG rules (IDs ADxxxx) locally and offline, producing a CORE validation report. Several hits (e.g. AD0321 dataset name/label consistency) are all logged in the pre-submission checklist for review - Reject-level gating is still decided by compliance validation and CORE hits change no verdicts. If the engine is not ready it says so explicitly and degrades, without affecting the main flow."
     },
     {
@@ -849,9 +849,9 @@
       "level": 3,
       "title_zh": "验收报告·失配三类归因",
       "title_en": "Acceptance report · mismatch attribution",
-      "you": "验收报告里那些没对上的项，帮我分分类，到底该找谁。",
-      "bot": "已按 §22.21 把每项残余失配归因到三类：规格歧义 2（附 spec 位置，回流规格作者）/ 引擎缺陷 0（同输入重跑可复现才计）/ 数据问题 3（源 SDTM 缺失与重复）。归因分布之外无裸匹配率；ADVS 双峰集中在一个 PARAMCD，按域分层报告而非均值掩盖。",
+      "you_zh": "验收报告里那些没对上的项，帮我分分类，到底该找谁。",
       "you_en": "The mismatched items in the acceptance report - classify them for me and tell me who owns each.",
+      "bot_zh": "已按 §22.21 把每项残余失配归因到三类：规格歧义 2（附 spec 位置，回流规格作者）/ 引擎缺陷 0（同输入重跑可复现才计）/ 数据问题 3（源 SDTM 缺失与重复）。归因分布之外无裸匹配率；ADVS 双峰集中在一个 PARAMCD，按域分层报告而非均值掩盖。",
       "bot_en": "Per section 22.21 every residual mismatch is attributed to one of three classes: specification ambiguity 2 (with spec locations, routed back to the spec author) / engine defect 0 (counted only when a same-input rerun reproduces it) / data problem 3 (missing and duplicate source SDTM). No bare match rate beyond the attribution distribution; the ADVS bimodality concentrates in one PARAMCD, so reporting is stratified by domain rather than hidden by a mean."
     },
     {
@@ -859,9 +859,9 @@
       "level": 3,
       "title_zh": "规格就绪度 Gate（本地版）",
       "title_en": "Spec-readiness gate (local edition)",
-      "you": "先别派生——我的 spec 够不够格直接跑自动化？",
-      "bot": "就绪度 Gate 六项评分：派生规则显式 ✓ / SDTM 源变量 ✓ / 边界情况文档 ✗ / 变量元数据 ✗ / 人群 flag ✓ / 访视时间 ✓ → 4/6，拒绝派生（exit 2）。缺项清单已列出补什么（notes 写清 LOCF/归窗，补变量元数据）；补齐重跑即可。歧义在规格期拦截，不到审查期才暴雷。本卡对应本地全功能版 spec_drive --derive 前置门控。",
+      "you_zh": "先别派生——我的 spec 够不够格直接跑自动化？",
       "you_en": "Hold the derivation - is my spec good enough to run automation directly?",
+      "bot_zh": "就绪度 Gate 六项评分：派生规则显式 ✓ / SDTM 源变量 ✓ / 边界情况文档 ✗ / 变量元数据 ✗ / 人群 flag ✓ / 访视时间 ✓ → 4/6，拒绝派生（exit 2）。缺项清单已列出补什么（notes 写清 LOCF/归窗，补变量元数据）；补齐重跑即可。歧义在规格期拦截，不到审查期才暴雷。本卡对应本地全功能版 spec_drive --derive 前置门控。",
       "bot_en": "Readiness gate six-item score: derivation rules explicit - yes / SDTM source variables - yes / edge cases documented - no / variable metadata - no / population flag - yes / visit timing - yes -> 4/6, derivation refused (exit 2). The gap list states what to add (LOCF/visit windowing in notes, plus variable metadata); fix and rerun. Ambiguity is intercepted at the spec stage instead of surfacing at review time. This card maps to the local full-feature spec_drive --derive pre-gate."
     },
     {
@@ -869,9 +869,9 @@
       "level": 3,
       "title_zh": "可复现性自检 + 防读答案",
       "title_en": "Reproducibility check + anti-answer-leak",
-      "you": "审计师要证据：重跑一遍构建，和已交付数据完全一致吗？",
-      "bot": "已重跑推导并与现存 adam_*.csv 逐格比对：0 差异（确定性引擎、零随机源）。另注意守卫：推导输入目录不可等同输出目录——拿已交付结果当推导口径属「读答案」泄漏，引擎直接拒绝；输出目录只作只读比对基线（§22.19 CL-005）。",
+      "you_zh": "审计师要证据：重跑一遍构建，和已交付数据完全一致吗？",
       "you_en": "An auditor wants evidence: rerun the build - is it identical to the delivered data?",
+      "bot_zh": "已重跑推导并与现存 adam_*.csv 逐格比对：0 差异（确定性引擎、零随机源）。另注意守卫：推导输入目录不可等同输出目录——拿已交付结果当推导口径属「读答案」泄漏，引擎直接拒绝；输出目录只作只读比对基线（§22.19 CL-005）。",
       "bot_en": "Reran the derivation and compared cell by cell against the existing adam_*.csv: 0 differences (deterministic engine, zero random sources). Note also the guard: the derivation input directory must not equal the output directory - using delivered results as the derivation basis is an answer-leak and the engine refuses outright; the output directory serves only as a read-only comparison baseline (section 22.19 CL-005)."
     }
   ],
@@ -886,8 +886,8 @@
     "cliNote_en": "Pick datasets and options; the page drafts a request phrase for the conversation and the skill runs the full derivation (with compliance validation, XPT export and Define-XML). This page implements and exposes no derivation logic. For CDISC CORE official-rule cross-validation, just include it in the same request."
   },
   "validate": {
-    "onlineNote_zh": "在浏览器内粘贴 ADaM 数据集（CSV，首行变量名）即可本地运行 七类结构化合规检查器，得出 Data Fitness Score 与评级；数据不离开本机。",
-    "onlineNote_en": "Paste an ADaM dataset (CSV, first row = variable names) to run the seven structural checkers locally in your browser and get a Data Fitness Score and grade; data never leaves this machine.",
+    "onlineNote_zh": "粘贴 ADaM 数据集（CSV，首行变量名）→「运行校验」由 Coze 引擎执行 七类结构化合规检查（456 条参照规则），得出 Data Fitness Score 与评级；需配置 Coze 端点（私有部署即可本地化）。",
+    "onlineNote_en": "Paste an ADaM dataset (CSV, first row = variable names); 「Run validation」 executes the seven structural checkers (456 reference rules) on the Coze engine and returns a Data Fitness Score and grade. A Coze endpoint is required (deploy the mirror locally for offline use).",
     "dsTypeLabel_zh": "数据集类型",
     "dsTypeLabel_en": "Dataset type",
     "srcLabel_zh": "数据来源",
@@ -1111,6 +1111,13 @@
     "tcmAlignTitle_zh": "对齐（tcm 技能）",
     "tcmAlignTitle_en": "Aligns with (tcm skill)"
   },
+  "crossSkill": {
+    "hub": "ct-sas2r",
+    "role": "leaf",
+    "mount": "wb-thinlink-mount",
+    "manifest": "thin-links.js",
+    "showOnSasInput": true
+  },
   "views": [
     {
       "id": "overview",
@@ -1170,6 +1177,11 @@
       "id": "examples",
       "label_zh": "示例案例",
       "label_en": "Examples"
+    },
+    {
+      "id": "deid",
+      "label_zh": "敏感信息屏蔽",
+      "label_en": "Sensitive Information Masking"
     },
     {
       "id": "history",
@@ -2498,15 +2510,15 @@
   },
   "coze": {
     "endpoint": "",
-    "enabled": false,
     "mock": false,
-    "skill_version": "0.9.5",
+    "skill_version": "0.9.7",
     "timeoutMs": 15000,
     "zh": {
       "title": "远端 Coze 引擎(ADaM)",
       "test": "测试连接",
-      "hintOn": "已配置远端端点，勾选后可出站校验",
-      "hintOff": "未配置 coze.endpoint，默认仅本地校验（数据不出域）",
+      "hintOn": "单一 Coze 引擎已就绪；所有上传文档出站前由强制闸门脱敏",
+      "hintOff": "未配置 coze.endpoint；http(s) 托管态自动走同源 /api/coze",
+      "running": "正在校验…",
       "testOk": "已连通",
       "testFail": "连接失败",
       "gateBlocked": "⛔ 拦截：存在 Reject 级问题",
@@ -2515,12 +2527,18 @@
     "en": {
       "title": "Remote Coze Engine (ADaM)",
       "test": "Test connection",
-      "hintOn": "Remote endpoint configured; check to validate off-site",
-      "hintOff": "No coze.endpoint set; local-only validation (data stays in-domain)",
+      "hintOn": "Single Coze engine ready; every uploaded document is masked by the mandatory outbound gate",
+      "hintOff": "No coze.endpoint set; http(s) hosting falls back to same-origin /api/coze",
+      "running": "Validating...",
       "testOk": "Connected",
       "testFail": "Connection failed",
       "gateBlocked": "⛔ Blocked: Reject-level issue present",
       "gateClear": "✅ Clear: no Reject-level issue"
     }
+  },
+  "compliance": {
+    "tier": "B",
+    "deidGate": "required",
+    "skillPackagePublish": "forbidden"
   }
 }
