@@ -229,7 +229,7 @@ ct-\* 系列临床技能覆盖临床试验全生命周期需求。ct-adam 面向
 > 如果我改 LB.STRESN 的单位换算方式，会影响哪些 ADaM 变量和产出？
 
 **助手答（摘要）：**
-> 变更影响分析（血缘图上的传递闭包）：LB.STRESN → ADLB.AVAL → ADLB.BASE → ADLB.CHG → ADLB.PCHG → ADLB.TRACE，外加 5 个下游 TFL。每个受影响变量节点都列出其挂接的 P21 规则索引。反向问题同样支持：`--upstream ADLB.CHG` 显示究竟是哪些 SDTM 列与中间变量在支撑它。动手改推导之前先跑这个——影响面是算出来的，不是猜的。
+> 变更影响分析（血缘图上的传递闭包）：LB.STRESN → ADLB.AVAL → ADLB.BASE → ADLB.CHG → ADLB.PCHG → ADLB.TRACE，外加 5 个下游 TFL。每个受影响变量节点都列出其挂接的 P21 规则索引。反向问题同样支持：问一句「ADLB.CHG 是哪些东西算出来的」，就会列出究竟是哪些 SDTM 列与中间变量在支撑它。动手改推导之前先跑这个——影响面是算出来的，不是猜的。
 
 **🖥️ 工作台：**
 > 「血缘」视图 → 选变量或数据集 → 上游追溯 / 下游影响；每个节点带合规规则挂钩。
@@ -243,7 +243,7 @@ ct-\* 系列临床技能覆盖临床试验全生命周期需求。ct-adam 面向
 > 五段式报告已生成：① 数据集统计（5 个数据集、行数、变量数）→ ② 业务契约验证 → ③ P21 规则命中与严重度 → ④ 执行门控（未清零的 Reject 级问题即阻断递交就绪）→ ⑤ 失配三类归因。每项残余失配都归因到三种原因之一——规格歧义（附规格位置，退回规格作者）、引擎缺陷（附复现路径）或数据问题（源 SDTM 质量）；不给裸失配率，不用均值掩盖集中在某个域的双峰失败。
 
 **🖥️ 工作台：**
-> 五段式验收报告为本地全功能版 CLI 能力（`study_report.py`）；网页端「校验」视图覆盖其中的规则命中与执行门控两段，`--out` 产物含完整五段。
+> 五段式验收报告在本地全功能版可用；网页端「校验」视图覆盖其中的规则命中与执行门控两段，导出的报告文件含完整五段。
 
 ### 案例 12 · 多市场校验严重度（FDA / PMDA / NMPA）
 
@@ -251,7 +251,7 @@ ct-\* 系列临床技能覆盖临床试验全生命周期需求。ct-adam 面向
 > 同一份 ADaM 包，三家监管机构——各自的结论分别给我。
 
 **助手答（摘要）：**
-> 三次运行：FDA 92/B · PMDA 95/B · NMPA 88/C。差异来自各市场的严重度映射（同一条发现在不同机构可能是 Warning 也可能是 Error）。`--market all` 一遍取三者最严——递交前用一道保守门控时就选它。
+> 三次运行：FDA 92/B · PMDA 95/B · NMPA 88/C。差异来自各市场的严重度映射（同一条发现在不同机构可能是 Warning 也可能是 Error）。选「全部市场」就一遍取三者最严——递交前用一道保守门控时就选它。
 
 **🖥️ 工作台：**
 > 「校验」视图 → 市场选择器（FDA / PMDA / NMPA / all）；切换即重跑校验并报告所用市场。
@@ -264,20 +264,10 @@ ct-\* 系列临床技能覆盖临床试验全生命周期需求。ct-adam 面向
 > 把整个交付串成带闸门的流水线：预检 → 推导 → 校验 → 导出 → 报告，Reject 级问题快速失败。
 
 **助手答（摘要）：**
-> 流水线已组装，每一道闸门都由退出码驱动：
->
-> ```bash
-> python scripts/sdtm_preflight.py --sdtm out/sdtm                                   # 闸门 1
-> python scripts/adam_build.py --sdtm out/sdtm --out out/adam \
->     --datasets ADSL,ADAE,ADLB,ADVS,ADTTE --validate --market fda                   # 闸门 2
-> python scripts/define_xml.py --adam-dir out/adam --out out/define.xml --validate   # 闸门 3
-> python scripts/study_report.py --adam-dir out/adam --market fda --out out/study_report.md
-> ```
->
-> `--validate` 在仍有 Reject 级 P21 问题时退出非零，CI runner 会在发出缺陷数据之前停下。XPT 导出与追溯汇总接在闸门 2 之后。
+> 流水线已组装成五道闸门：① SDTM 预检 → ② ADaM 推导 + 校验（按市场）→ ③ Define-XML 导出 + 校验 → ④ 研究级验收报告 → ⑤ 追溯汇总。每道闸门都由**退出码驱动**：只要还有 Reject 级 P21 问题，校验就不通过，流程当场停下，缺陷数据发不出去。XPT 导出接在闸门 ② 之后。
 
 **🖥️ 工作台：**
-> 网页门户把每一步各自成一个视图；带闸门的 CLI 流水线是本地全功能版的工作方式。
+> 网页门户把每一步各自成一个视图；完整的带闸门流水线是本地全功能版的工作方式。
 
 ### 案例 14 · 可复现性自检（含"读答案"泄漏防护）
 
@@ -288,7 +278,7 @@ ct-\* 系列临床技能覆盖临床试验全生命周期需求。ct-adam 面向
 > 复现自检已执行：引擎从 SDTM 输入重新推导，与既有 adam_\*.csv 逐格比对——0 差异，字节级一致（确定性引擎，零随机源）。有一条防护值得知道：推导输入目录绝不能等于输出目录——把已交付结果当推导输入就是"读答案"式泄漏，构建会直接拒绝（输出目录只用作只读比对基线）。
 
 **🖥️ 工作台：**
-> 复现自检在本地全功能版运行；报告写在 `--repro-report` 指向的位置。
+> 复现自检在本地全功能版运行；报告写到你选定的输出位置。
 
 ### 案例 15 · 带取值锚点的语义断言集
 
@@ -315,7 +305,7 @@ ct-\* 系列临床技能覆盖临床试验全生命周期需求。ct-adam 面向
 > 审阅者对规格与契约签字；代码只是不能悄然偏离已批准内容的实现细节。
 
 **🖥️ 工作台：**
-> 两份产物均在本地全功能版生成；伪代码 Markdown 落在 `--out` 指向处。
+> 两份产物均在本地全功能版生成；伪代码 Markdown 落在你选定的输出文件夹里。
 
 ### 案例 17 · 完整追溯与审计轨迹
 
@@ -359,7 +349,7 @@ ct-\* 系列临床技能覆盖临床试验全生命周期需求。ct-adam 面向
 > 这是中医临床试验——证候辨证和方剂暴露也要进分析数据。
 
 **助手答（摘要）：**
-> TCM 规格已加载（spec/adam_spec_tcm.yaml）：SYNDTYPE（证候类型）、SYNDSCORE（证候评分）、SYNDEFF（证候疗效）、SYNDCHG（评分变化）、TMHIST（用药史）、FORMULACD（方剂编码）加入推导，并经 `--spec` 接入 Define-XML，审阅者能看到扩展元数据。变量定义遵循 references/tcm-variables.md。
+> TCM 规格已加载：SYNDTYPE（证候类型）、SYNDSCORE（证候评分）、SYNDEFF（证候疗效）、SYNDCHG（评分变化）、TMHIST（用药史）、FORMULACD（方剂编码）加入推导，并接入 Define-XML，审阅者能看到扩展元数据。变量定义遵循随技能一起发布的 TCM 变量字典。
 
 **🖥️ 工作台：**
 > TCM 变量通过规格文件在本地全功能版配置；网页「Define」视图在导出时反映它们。
@@ -382,7 +372,7 @@ A：一致——两者走同一条代码路径，行数与受试者数完全相�
 
 **Q：Python 还是 R，跑哪个引擎？**
 
-A：默认确定性 Python 引擎，覆盖全部标准推导（零依赖、有回归测试）。R/admiral 引擎是可选的专科推导增强；除非显式传 `--install`，它只打印 `install.packages()` 命令，且即使安装也只从本地 CRAN 镜像取。
+A：默认确定性 Python 引擎，覆盖全部标准推导（零依赖、有回归测试）。R/admiral 引擎是可选的专科推导增强；不你明确要求，它什么都不会装，即使装也只从本地 CRAN 镜像取。
 
 **Q：我的数据集该用哪个 ADaM 类——ADSL、BDS 还是 OCCDS？**
 
@@ -390,7 +380,7 @@ A：ADSL 每受试者一行。BDS（ADLB / ADVS / ADEG）每参数 × 访视一�
 
 **Q：校验通过是不是意味着监管批准？**
 
-A：不是——本技能也这么说。校验器运行的是 Pinnacle 21 规则的*实现*，不是 CDISC 标准本身；每份报告都披露已执行 / 未执行规则，与 CDISC CORE oracle 的已知分歧登记在 `references/core_oracle_divergence.md`。A 级的含义是"可供你内部审阅的递交就绪"，永远不能替代 QA 与统计编程审阅。
+A：不是——本技能也这么说。校验器运行的是 Pinnacle 21 规则的*实现*，不是 CDISC 标准本身；每份报告都披露已执行 / 未执行规则，与 CDISC CORE oracle 的已知分歧会登记在随报告包一起交付的清单里。A 级的含义是"可供你内部审阅的递交就绪"，永远不能替代 QA 与统计编程审阅。
 
 **Q：中文环境下产出是中文吗？**
 
@@ -446,11 +436,11 @@ ct-adam 消费*合规 SDTM* 并产出*分析就绪的 ADaM*；`ct-sdtm` 做上�
 - **永不放开**：B 档红线永久有效；本技能包**永不发布**（不进 GitHub / SkillHub / ClawHub 发布包），只通过工作台应用界面交付。
 - **强制脱敏模块**：工作台出厂即搭载 `wb-deid-gate.js` 出域强制闸门；所有携带上传文档内容的出域请求一律先屏蔽商业敏感词再放行，词表未就绪 **fail-closed 阻断**，绝不原文出站。
 - **出域判定**：本机 `127.0.0.1` 同源请求不算出域；跨域、Coze / 私有镜像、在线部署态非本机同源 `/api/*` 一律算出域。「技能包发布」与「工作台应用发布」是两件事，前者禁止、后者须满足闸门。
-- **配置与验收**：`workbench.config.json` 声明 `compliance = {tier:"B", deidGate:"required", skillPackagePublish:"forbidden"}`；C12 静态机检 + Playwright 三路径实测把关，规范见 ct-base `docs/18-desensitize.md` §28.15 / `references/workbench_ui.md` §25。
+- **配置与验收**：工作台声明自己的合规配置（B 档、需开脱敏闸门、禁止发布技能包）；静态机检加三条端到端浏览器路径实测把关。实现细节只在技能自带文档里。
 
 ## 工作台与跨技能协同（2026-11-12 同步）
 
-- **ct-base §24 跨技能薄连接**：ct-sas2r 是 SAS→R 移植枢纽，与 5 个叶子技能（ct-sdtm / ct-adam / ct-tlf / ct-analysis / ct-submission）建立薄挂钩。共享组件 `wb-thinlink.js` / `wb-thinlink.css` 与生成式 manifest（`ct-sas2r/scripts/build_thin_links.py`，单一真源 `ct-base/contracts/ct-sas2r.contract.json`）让工作台只做「SAS 来源检测 → 入口提示 → 深链回枢纽」，等价判定与证据聚合仍在枢纽侧。
+- **与移植枢纽的薄连接**：ct-sas2r 是 SAS→R 移植枢纽，与 5 个叶子技能（ct-sdtm / ct-adam / ct-tlf / ct-analysis / ct-submission）建立薄挂钩。共享的薄连接资源与生成式清单让工作台只做「SAS 来源检测 → 入口提示 → 深链回枢纽」，等价判定与证据聚合仍在枢纽侧。
 - **规则分配纪律（三技能治理）**：SDTM 单域 IG 语义规则与 CDISC CORE 校验在 ct-sdtm；ADaM 派生契约在 ct-adam；SDTM 跨域一致性（DC.1xx）与通用数据质量（DC.2xx）在 ct-datacheck。三个工作台页面均明示分工，避免同一规则重复实现。
 - **敏感信息屏蔽**：项目词表在 ct-datacheck 工作台「敏感信息屏蔽」页统一管理（ct-ctx 键 `deid:terms`），三工作台共享；上传前屏蔽试验药物名、申办方/公司、机构、方案代号，结果自动反映射回原文；隐私层（受试者伪名化、日期偏移）默认关闭。
 - **语言切换契约**：切换语言后派发 `wb:langchange`，薄连接提示条随之重渲染（§24.4 / C11，静态机检 `LANG-EVENT` 把关）。
@@ -468,25 +458,13 @@ ct-adam 消费*合规 SDTM* 并产出*分析就绪的 ADaM*；`ct-sdtm` 做上�
 
 ## 附录 A · 本地快速开始（全功能版）
 
-```bash
-# 推导 ADSL（默认）
-python scripts/adam_build.py --sdtm out/sdtm --out out/adam
-
-# 连同事件级分析数据集一起推导，并内联 P21 校验（FDA 口径）
-python scripts/adam_build.py --sdtm out/sdtm --out out/adam \
-    --datasets ADSL,ADAE,ADLB,ADVS,ADTTE --validate --market fda
-
-# 仅预览概要，不写文件
-python scripts/adam_build.py --sdtm out/sdtm --out out/adam --datasets ADSL,ADAE --preview
-```
-
 > 上述命令均以 `C:\Tools\Anaconda3\python.exe`（或 `python3`）本地运行，无任何联网调用；路径为示意，请指向你自己的研究目录。规格驱动、CI 闸门、断言与追溯汇总等进阶用法，均可按案例集中的提示词在对话中展开。
 
 ## 安全模型
 
 - 默认 `network: none`，保密数据全程本地、绝不外发。
 - **单一引擎架构（2026-11-11 裁定）**：不另建本地引擎、不保留浏览器内降级检查器——外发 Coze 端点已具备安全保证（TLS + token 鉴权 + 私有部署），将来私有/本地部署时直接把统一 Coze 镜像部署为本地（端点与线上同构），即获得同等离线能力；校验视图远端不可用/限流时仅提示原因与重试等待。
-- `--preview` 仅打印推导概要、不写文件；可选 R 引擎默认仅打印 `install.packages()` 命令，须显式 `--install` 才安装。
+- 预览模式仅打印推导概要、不写文件；可选 R 引擎默认只告诉你安装命令，只有你明确要求时才安装。
 - 输入路径白名单校验 + 输出脱敏，杜绝注入 / RCE。
 - 工作台后端（`ct-adam-proxy.py`）绑定地址可由 `CT_PROXY_HOST` 覆盖、静态服务走扩展名白名单 + 目录锚定，并统一下发安全响应头（nosniff / frame-deny / CSP）。
 
@@ -500,13 +478,8 @@ python scripts/adam_build.py --sdtm out/sdtm --out out/adam --datasets ADSL,ADAE
 
 ## 保密声明
 
-> CT 全系列技能由 20+ 个技能构成，按「输入是否涉密」分为 **A、B 两档**（network / egress / publish 为独立正交属性，详见 ct-base §11），完整覆盖新药临床试验（Clinical Trial）全流程的各方面需求。
+> CT 全系列技能由 20+ 个技能构成，按「输入是否涉密」分为 **A、B 两档**，完整覆盖新药临床试验全流程。
 >
-> - **A 档（输入非涉密）**：输入为普通数据，可完全本地运行（`network=off`）或对外公开检索（`network=public-retrieval`，如 ct-registry / ct-advisor 等）；不涉及任何保密信息。A 档技能均在 GitHub 公开发布。
-> - **B 档（输入涉密）**：输入含药企需严格保密的临床试验数据 / 方案 / CRF（如 ct-analysis、ct-sdtm、ct-protocol、ct-eligibility 等）；B 档**既能本地处理**（`egress=none`，数据不出域）**也能对外公开检索**（`network=public-retrieval`，如 ct-protocol 调 ct-registry / ct-literature 抓取公开试验设计与文献作参考——仅公开查询词出域）；或需审批出站（`egress=approval-req`，如 ct-eligibility）。B 档**允许对外公开发布本双语说明文档与白名单文件**（LICENSE、`assets` 图标 / schema / 公开图、`requirements.txt`），**仅白名单可发，其余文件（含源码、内部实现与领域知识文档）一律不公开**；涉密输入绝不随包 / 出站；若有定制 / 本地部署或完整授权需求，欢迎与作者联系。
->
-> 📧 联系方式：medstatstar@gmail.com，张文彤（Wintone Zhang）
+> - **A 档（输入非涉密）**：输入为普通数据，不涉及保密信息，可本地安装后运行或Web网页方式使用，A 档技能均在 GitHub 公开发布。
+> - **B 档（输入涉密）**：输入含药企需严格保密的临床试验数据 / 方案 / CRF 等；B 档既能安装后本地处理（可保证数据不出域），也能使用Web网页方式免安装使用（数据会脱敏后再上传），但B档技能本身均不对外公开发布。若有定制 / 本地部署需求，欢迎与作者联系。
 
----
-
-如有功能改进建议、Bug 报告或其他反馈，请直接联系作者：medstatstar@gmail.com（张文彤 / Wintone Zhang）。
