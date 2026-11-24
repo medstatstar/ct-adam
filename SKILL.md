@@ -3,7 +3,7 @@ slug: ct-adam
 displayName: Clinical Trial ADaM Builder / 临床试验Adam专家
 name: ct-adam
 cn_name: 临床试验Adam专家
-version: 0.9.7
+version: 0.9.8
 required_commands: [python]
 summary: 将合规 SDTM 推导为分析就绪的 ADaM 数据集（ADSL/BDS/OCCDS/ADTTE），含基线、变化、分析标志等推导变量，全链路可追溯；本地执行，保密数据不出域。
 license: MIT
@@ -75,8 +75,7 @@ permissions:
 
 ## 3.5 确定性优先边界清单（K3 · 确定性优先 + LLM 受控兜底）
 
-> 源自 PharmaSUG 2026 AI-278 §五核心发现：**第一条 vertical slice 全程未调用 LLM**，
-> 用的就是确定性 Python/pandas Generator——「确定性优先」是正确路线，LLM 只在复杂场景介入。
+> 源自 PharmaSUG 2026 AI-278 §五核心发现：**第一条 vertical slice 全程未调用 LLM**， 用的就是确定性 Python/pandas Generator——「确定性优先」是正确路线，LLM 只在复杂场景介入。
 
 **原则**：本地确定性引擎覆盖全部已知标准推导；LLM / 专家判断仅作**受控兜底**，须由人工或
 受信 agent 显式授权后才执行。ct-adam 是 **B 档涉密技能（network: none）**，任何兜底入口
@@ -89,8 +88,7 @@ permissions:
 - 相对研究日 ADY、分析日期 ADT、访视 AVISIT / AVISITN（确定性兜底归窗）
 - 治疗期发生 TRTEMFL、首次发生 AOCC\*FL、主分析记录 ANL01FL
 - 参数化 PARAM / PARAMCD / PARAMN / AVAL / AVALC 与源列映射 `colmap`
-- 规格驱动声明式派生（`spec_drive --derive`）、伪代码中间表示（`--emit-pseudocode`，K1）、
-  业务规则契约验收（`rule_contract.py`，K2）、XPT 导出（`xport_export.py`，纯本地）
+- 规格驱动声明式派生（`spec_drive --derive`）、伪代码中间表示（`--emit-pseudocode`，K1）、 业务规则契约验收（`rule_contract.py`，K2）、XPT 导出（`xport_export.py`，纯本地）
 
 **LLM 适用（须受控兜底 `llm_fallback.request_llm_handoff()`）**：
 - 非标准 / 研究专属推导（ADaMIG 与现有引擎均未覆盖）
@@ -99,33 +97,24 @@ permissions:
 - 需外部知识或文献交叉（官方核实、MedDRA 编码、法规更新）
 - 跨域复杂逻辑（多数据集联动、复合终点、机构专属定义）
 
-路由判定由 `scripts/llm_fallback.py` 的 `classify_task()` 给出（命中 LLM 触发信号 → `llm`，
-否则默认 `deterministic`）。
+路由判定由 `scripts/llm_fallback.py` 的 `classify_task()` 给出（命中 LLM 触发信号 → `llm`， 否则默认 `deterministic`）。
 
 ## 3.6 元数据血缘与变更影响传播（K4 · Metadata Lineage）
 
 > 源自 PharmaSUG 2026 AI-278 §八「Metadata 血缘网络」；**合并原 [D] 可追溯性元数据（P2 → 升 P1）**。
 
-- **血缘图**（`scripts/metadata_lineage.py --emit`）：从 `pseudocode.py` 的 `DERIVATION_RULES`
-  （K1 单一真源）构建变量级有向依赖图 **SDTM 源列 → ADaM 变量 → TFL**（下游消费映射见
-  `ADAM_TFL_CONSUMERS`），导出 JSON / Markdown 中间表示。
-- **变更影响传播**（`--impact` / `--impact-dataset`）：某 SDTM 源列或 ADaM 变量变更后，
-  沿依赖图做传递闭包，给出受影响的全部 ADaM 变量与下游 TFL——回答「改 X 会影响谁」。
-- **上游血缘追溯**（`--upstream`）：某 ADaM 变量由哪些 SDTM 源列 / 中间 ADaM 变量推导——
-  回答「这个值怎么来的」，与引擎运行时 `TRACE` 列互补（TRACE 是逐行运行时溯源，
-  血缘图是静态可计算的变量级依赖网络）。
+- **血缘图**（`scripts/metadata_lineage.py --emit`）：从 `pseudocode.py` 的 `DERIVATION_RULES` （K1 单一真源）构建变量级有向依赖图 **SDTM 源列 → ADaM 变量 → TFL**（下游消费映射见 `ADAM_TFL_CONSUMERS`），导出 JSON / Markdown 中间表示。
+- **变更影响传播**（`--impact` / `--impact-dataset`）：某 SDTM 源列或 ADaM 变量变更后， 沿依赖图做传递闭包，给出受影响的全部 ADaM 变量与下游 TFL——回答「改 X 会影响谁」。
+- **上游血缘追溯**（`--upstream`）：某 ADaM 变量由哪些 SDTM 源列 / 中间 ADaM 变量推导—— 回答「这个值怎么来的」，与引擎运行时 `TRACE` 列互补（TRACE 是逐行运行时溯源， 血缘图是静态可计算的变量级依赖网络）。
 - 口径以 ADaMIG v1.1 / SAP 官方原文为准（⚠️ 官方核实）。
 
 ## 3.7 研究上下文准备（K5 · Study Context Preparation）
 
 > 源自 PharmaSUG 2026 AI-278 §Spec Creator Step 1；落地 ct-adam §22.23（原为「规划」）。
 
-- **语义分块 + 双层检索**（`scripts/study_context.py`）：把 Protocol / SAP 按标题层级切块建索引，
-  用「标题级匹配 + 内容级检索」定位研究设计、治疗组、分析参数、TEAE 时间窗、基线规则。
-- **派生参数抽取**：人群定义 / TEAE 窗 / 基线规则 / 访视窗 / 日期插补 / 治疗组 / 终点七类，
-  每条候选**带证据链接**（文档 + 标题路径 + 原文片段）。
-- **🛡️ 分数纪律**：`match_score` 是**检索匹配度不是准确率**，随结果携带 `score_formula` 与免责声明；
-  不得作验收阈值（AI-278 Figure 3 的 0.74 因缺计算方法与校准而不可引用——反面教材）。
+- **语义分块 + 双层检索**（`scripts/study_context.py`）：把 Protocol / SAP 按标题层级切块建索引， 用「标题级匹配 + 内容级检索」定位研究设计、治疗组、分析参数、TEAE 时间窗、基线规则。
+- **派生参数抽取**：人群定义 / TEAE 窗 / 基线规则 / 访视窗 / 日期插补 / 治疗组 / 终点七类， 每条候选**带证据链接**（文档 + 标题路径 + 原文片段）。
+- **🛡️ 分数纪律**：`match_score` 是**检索匹配度不是准确率**，随结果携带 `score_formula` 与免责声明； 不得作验收阈值（AI-278 Figure 3 的 0.74 因缺计算方法与校准而不可引用——反面教材）。
 - **🔴 只产候选**：`status` 恒为 `PENDING`，是否采纳由 `ai_suggestion_adjudicate.py` 人工裁决。
 - **B 档适配**：论文用云端嵌入做稠密检索；本模块改为**纯本地确定性词项检索**，零联网。
 
@@ -134,14 +123,9 @@ permissions:
 > 源自 AI-278 §八 Metadata 血缘网络的 Detection / Notification 两功能。
 
 - **快照**（`--snapshot`）：节点 + 边 + **图哈希**（按内容重算）+ append-only 事务日志（`--txn-log`）。
-- **离线变更检测**（`--diff OLD NEW`）：论文是企业平台的常驻监控 + 定向告警；本技能无 daemon，
-  等价改造为「两次快照比对 → 变更概览 + 影响传播 + 待办清单（按严重度排序、owner 待分配、status PENDING）」。
-  `--fail-on-change` 可作 CI 门禁。
+- **离线变更检测**（`--diff OLD NEW`）：论文是企业平台的常驻监控 + 定向告警；本技能无 daemon， 等价改造为「两次快照比对 → 变更概览 + 影响传播 + 待办清单（按严重度排序、owner 待分配、status PENDING）」。 `--fail-on-change` 可作 CI 门禁。
 - **⚠️ 哈希一律按内容重算**：仅信文件声明的 hash 会被「改内容不改 hash」绕过（实测已修复）。
-- **跨技能血缘契约**（`ct-base/references/lineage_contract.md` v1.0）：
-  节点 ID `<LAYER>:<DATASET>.<VAR>` 四层规范 + `*-lineage-bundle.json` 交接格式。
-  `--tfl-consumers <ct-tlf bundle>` 加载**真实 TFL 消费清单**，内置 11 条静态表降为缺省回退——
-  打通「改 ADaM 变量 → 影响哪张 TFL」的跨技能断点。
+- **跨技能血缘契约**（`ct-base/references/lineage_contract.md` v1.0）： 节点 ID `<LAYER>:<DATASET>.<VAR>` 四层规范 + `*-lineage-bundle.json` 交接格式。 `--tfl-consumers <ct-tlf bundle>` 加载**真实 TFL 消费清单**，内置 11 条静态表降为缺省回退—— 打通「改 ADaM 变量 → 影响哪张 TFL」的跨技能断点。
 
 ## 4. 技术栈
 
@@ -170,6 +154,14 @@ python scripts/adam_build.py --sdtm out/sdtm --out out/adam --datasets ADSL,ADAE
 # §22.3 溯源接线（默认开启）：构建完成即产出 traceability.csv/json（监管可直读溯源汇总）
 #   --no-traceability 关闭；同轮自动写出 build_manifest.json（版本 pin + processDefinitionVersion）
 python scripts/adam_build.py --sdtm out/sdtm --out out/adam --datasets ADSL,ADVS   # 默认带溯源+manifest
+
+# SAP 口径开关（默认值保持向后兼容；三个开关全部写入 build_manifest.json.buildOptions，
+#   repro-check 同步透传——口径不同即视为不同过程定义）
+#   --adsl-population        ADSL 受试者集合：ALL（默认=源 DM 全量）/ SAFFL / ITT / FAS / PPS
+#   --ae-window-days N       TRTEMFL 上限：AESTDT ≤ 末次给药 + N 天（默认不设上限）
+#   --ae-partial-date-impute none（默认=留空不猜）/ day-first（YYYY-MM 补当月 01 日并置 ASTDTF='D'）
+python scripts/adam_build.py --sdtm out/sdtm --out out/adam --datasets ADSL,ADAE \
+    --adsl-population ITT --ae-partial-date-impute day-first
 
 # §22.3 L5 语义断言集（记录级 A01 / 变量级 A02 / 业务规则级 A03–A10 / 锚点 spot-check）
 python scripts/adam_assert.py --dir out/adam --datasets ADSL,ADAE,ADVS \
@@ -276,8 +268,7 @@ python scripts/study_context.py --docs protocol.md sap.md --emit-spec-params --o
 #   duplicate / varname-format / label-length；label-length 本地无元数据故不执行），
 #   按 FDA/PMDA/NMPA 市场裁剪，输出违规 JSON + 评分（Reject-10/Error-3/Warning-1，
 #   单规则封顶 20，A/B/C/D 定级）。--market all 全市场。
-python scripts/p21_check.py --adam-dir out/adam --market fda --out out/p21.json
-python scripts/p21_check.py --adam-dir out/adam --market all --out out/p21_all.json
+python scripts/p21_check.py --adam-dir out/adam --market fda --out out/p21.json python scripts/p21_check.py --adam-dir out/adam --market all --out out/p21_all.json
 
 # Q2 · CDISC CORE 官方规则校验（可选外置轨，v0.5.0 新增）
 #   官方开源规则引擎真跑 ADaMIG 规则（仓库自带 605 条开源 AD 规则，规则 ID ADxxxx）。
@@ -291,12 +282,10 @@ python scripts/core_validate.py --adam-dir out/xpt --define-xml out/define.xml \
 python scripts/adam_build.py --sdtm out/sdtm --out out/adam --datasets ADSL,ADTTE --validate
 
 # P1-1 · Define-XML v2.1 元数据导出（def:Subclass 区分 BDS/OCCDS；自校验 OD0001/OD0022/DD0006）
-python scripts/define_xml.py --adam-dir out/adam --out out/define.xml
-python scripts/define_xml.py --adam-dir out/adam --out out/define.md   # 人读 Markdown
+python scripts/define_xml.py --adam-dir out/adam --out out/define.xml python scripts/define_xml.py --adam-dir out/adam --out out/define.md   # 人读 Markdown
 
 # P1-2 · SDTM 输入预检（缺失源 / SEQ 唯一 / ISO 日期 / 必填非空；Reject 级阻断退出码 1）
-python scripts/sdtm_preflight.py --sdtm out/sdtm
-python scripts/sdtm_preflight.py --sdtm out/sdtm --out out/preflight.json
+python scripts/sdtm_preflight.py --sdtm out/sdtm python scripts/sdtm_preflight.py --sdtm out/sdtm --out out/preflight.json
 
 # P1-3 · 研究级验收报告（四段式；复用 rule_contract + p21_check；末段 EXECUTION BLOCKER 门控）
 python scripts/study_report.py --adam-dir out/adam --out out/study_report.md
@@ -311,12 +300,10 @@ python scripts/metadata_lineage.py --emit --out out/lineage_p21.json
 #   声明见 spec/adam_spec_tcm.yaml；变量参考见 references/tcm-variables.md
 
 # P3 · 规则库治理（默认只打印刷新流程，绝不联网；--fetch 才本地复制并重新生成注册表）
-python scripts/refresh_p21_rules.py                  # 打印当前快照 + 更新流程
-python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新（写保护时回退 .new）
+python scripts/refresh_p21_rules.py                  # 打印当前快照 + 更新流程 python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新（写保护时回退 .new）
 
 
-输入 SDTM 目录须含 `sdtm_dm.csv`（必填）；`sdtm_ex.csv` / `sdtm_ae.csv` / `sdtm_lb.csv` / `sdtm_vs.csv` 可选，缺失时对应数据集自动跳过。
-输出：`adam_adsl.csv` / `adam_adae.csv` / `adam_adlb.csv` / `adam_advs.csv` / `adam_adtte.csv`。未实现的子集不会阻断其它数据集；可加 `--validate` 在产出后串联 P0-1 P21 校验（Reject 未清零则退出码 2）。
+输入 SDTM 目录须含 `sdtm_dm.csv`（必填）；`sdtm_ex.csv` / `sdtm_ae.csv` / `sdtm_lb.csv` / `sdtm_vs.csv` 可选，缺失时对应数据集自动跳过。 输出：`adam_adsl.csv` / `adam_adae.csv` / `adam_adlb.csv` / `adam_advs.csv` / `adam_adtte.csv`。未实现的子集不会阻断其它数据集；可加 `--validate` 在产出后串联 P0-1 P21 校验（Reject 未清零则退出码 2）。
 
 ## 5.9 反向追溯闭环试点（P1 · 淡九流 2026-10-19 情报落地）
 
@@ -411,11 +398,18 @@ python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新�
 - **U5 TRACE/DERIVATION 元数据变量**：当前已有 `SRCDOM`/`SRCSEQ` 溯源列 + 规格驱动输出的 `TRACE` 列 + 构建后自动产出的 `traceability.csv/json` 监管可直读溯源汇总（v0.6.0 接线）；ADaMIG 要求的完整 traceability 变量（如 SRCDOM 扩展到全部 BDS 变量级）待逐域补齐。
 - **L2 结构门控**（`--validate-structure`）已落地；**L3/L5 断言集**已由 `adam_assert.py`（v0.6.0）落地：记录级 A01 / 变量级 A02 / 业务规则级 A03–A10 + 锚点 spot-check（蓝本 `sdtm_to_adam_validation_bench.md` §2 三分类 + GxP-Agent 浮点容差经验）；与 AI-201 5 域 13 断言基线的逐域对齐扩充待后续版本。
 
-**版本**：v0.9.7 ｜ **更新**：2026-10-30 ｜ **License**：MIT ｜ **档位**：B（本地·不出域）
+**版本**：v0.9.8 ｜ **更新**：2026-11-24 ｜ **License**：MIT ｜ **档位**：B（本地·不出域）
+
+**v0.9.8 新增（CDISC Pilot01 双份核查驱动的引擎加固，引擎 0.4.0 → 0.5.0）**：
+三个 SAP 口径开关（默认值全部向后兼容，均写入 `build_manifest.json.buildOptions` 且 `--repro-check` 同步透传）：
+`--adsl-population`（ADSL 受试者集合 = ALL/SAFFL/ITT/FAS/PPS，过滤后为空回退全量并告警）、
+`--ae-window-days N`（TRTEMFL 上限 = 末次给药 + N 天，默认不设上限）、
+`--ae-partial-date-impute`（none 默认留空不猜 / day-first 对 YYYY-MM 补当月 01 日并置 `ASTDTF='D'`）。
+ADAE 变量集新增 `ASTDTF`（插补标志，ADaMIG §4 可追溯性）；伪代码规则、Define-XML 标签、traceability 说明同步。
+Pilot01 实锚：ADSL 254（ITT）、ADAE 1191、TRTEMFL=Y 1126、AESER=Y 3 全部对齐 GT，TRTEMFL 逐记录一致 1180/1191。
 
 **v0.9.7 新增（AI-278 二次深读增量）**：`study_context.py`（K5 研究上下文：语义分块 + 双层检索 +
-七类派生参数抽取 + 证据链接 + 分数纪律）；`metadata_lineage.py` 增 `--snapshot` / `--diff` / `--txn-log`
-（K6 离线变更检测与待办生成）；`--tfl-consumers` 接入 ct-base 跨技能血缘契约 v1.0，替换 TFL 硬编码。
+七类派生参数抽取 + 证据链接 + 分数纪律）；`metadata_lineage.py` 增 `--snapshot` / `--diff` / `--txn-log` （K6 离线变更检测与待办生成）；`--tfl-consumers` 接入 ct-base 跨技能血缘契约 v1.0，替换 TFL 硬编码。
 
 ---
 
@@ -441,6 +435,8 @@ python scripts/refresh_p21_rules.py --fetch /path/to/new_rules   # 本地刷新�
 | §22.23 RAG 方案结构化提取 | 方案 PDF → ADaM 派生规则抽取 | 🟡 规划——RAG 优先于独立 LLM（准确率 89.0% vs 62.6%）；覆盖终点/干预/入排/SoA/不良事件/随机化 6 类最低数据集|
 | §22.20 SOP 规则基线 + 100% 追溯 | 最小规则集 + 全量追溯 | 🟢 已实现——`adam_assert` 合并 AI-201 附录 B 规则（CL-002 CHG 非空⇒BASE 非空 / CL-003 AOCCFL=Y⇒TRTEMFL=Y，均为 CRIT）与既有 A01–A10；`traceability.py` 派生↔规格（TRACE 列 + SRCDOM/SRCSEQ）覆盖率 100%（§22.20 P1·j） |
 | §22.21 失配三类归因 | study_report 定根因 | 🟢 已实现——`study_report.classify_mismatches` / Coze `adam_engine.classify_mismatches` 将每项失配归因规格歧义 / 引擎缺陷 / 数据问题并回流规格作者；均值不失真、双峰按域分层（§22.21 P1·k；生成前 Trace Tree 标记待 §22.12 接入） |
+| §22.31 固定预期核对 | 边界病例预期先于程序 | 🔴 规划——依 SAP 人工写死边界病例的逐人预期（`expected_cases.json`），AI 只生成测试用例；QC 前静态扫 CL-005，互比一致 **且** 固定预期双通过才签出（§22.31 P0·k；一手依据 2026-11-17 淡九流 / PharmaSUG AI-201） |
+| §22.33 调用留痕 | 模型版本 + 提示词来源 | 🟡 部分——§22.28 四输入白名单已守；`audit_event.schema.json` 已增可选 `modelVersion` / `promptRef` / `ardCrossCheck`，ADaM 派生 AI 调用须填入（§22.33 P1·q） |
 
 **红线**：LLM 自由生成 ADaM 草稿可采纳但须标识 + 人工确认门（§6.9）；绝不让 LLM 直出监管 ADaM 且不经确认（§22.7）。
 

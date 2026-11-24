@@ -87,7 +87,7 @@ _DEFAULT_FIELDS = {
     'ADAE': ['STUDYID', 'USUBJID', 'TRTA', 'TRTP', 'SAFFL', 'PARAM', 'PARAMCD',
              'AVAL', 'AVALC', 'AETERM', 'AEDECOD', 'AEBODSYS', 'AESEV', 'ASEV',
              'ASEVN', 'AESER', 'AEREL', 'AEACN', 'AESTDTC', 'AEENDTC', 'ASTDT',
-             'AENDT', 'ADY', 'TRTEMFL', 'AOCCFL', 'AOCCSFL', 'AOCCPFL',
+             'ASTDTF', 'AENDT', 'ADY', 'TRTEMFL', 'AOCCFL', 'AOCCSFL', 'AOCCPFL',
              'ANL01FL', 'SRCDOM', 'SRCSEQ', 'TRACE'],
     'ADLB': ['STUDYID', 'USUBJID', 'TRTA', 'TRTP', 'SAFFL', 'PARAM', 'PARAMCD',
              'PARAMN', 'AVAL', 'AVALC', 'AVISIT', 'AVISITN', 'ADT', 'ADY',

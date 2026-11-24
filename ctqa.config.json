@@ -17,7 +17,23 @@
     ],
     "cjk_allow": [
       "console\\.",
-      "prompt\\("
+      "prompt\\(",
+      "const CAT_ZH=",
+      "const msg=L\\('已阻断出域请求",
+      "var LEAD_STOP =",
+      "var CN_CH =",
+      "var ORG_SUFFIX =",
+      "var SITE_SUFFIX =",
+      "\\{ code: 'STUDY', re:",
+      "var SCAN_CODE2ZH =",
+      "缺失挂载点 #",
+      "^\\s*deid[A-Za-z0-9_]*\\s*:\\s*['\"]",
+      "^\\s*scan[A-Za-z0-9_]*\\s*:\\s*['\"]",
+      "^\\s*gateReg[A-Za-z0-9_]*\\s*:\\s*['\"]"
+    ],
+    "dom_id_allow": [
+      "deidPrivacyOpt",
+      "deidDateShiftOpt"
     ]
   },
   "layers": {

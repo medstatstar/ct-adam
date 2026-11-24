@@ -131,7 +131,11 @@ _register(_rule(
     [
         "若受试者在 EX 中存在任意给药记录（接受过研究药物）→ 'Y'",
         "否则 → 'N'",
+        "ADSL 受试者集合：默认装载源 DM 全量；SAP 规定人群口径时用 --adsl-population "
+        "只保留对应标志为 'Y' 的受试者（过滤后为空则回退全量并告警）",
     ],
+    date_window="⚠️ 安全集入组标准与 ADSL 装载口径均以 SAP 为准；口径写入 "
+                "build_manifest.json.buildOptions",
     reference="ADaMIG v1.1（分析集标志；⚠️ 官方核实：安全集入组标准以 SAP 为准，"
               "本引擎以「有 EX 记录」近似）"))
 
@@ -209,9 +213,23 @@ _register(_rule(
     ["AE.AESTDTC"], [],
     [
         "解析 AE.AESTDTC 为分析日期",
-        "拒绝部分日期（仅年/年月），不做隐式填补 / Reject partial dates, no imputation",
+        "默认拒绝部分日期（仅年/年月），不做隐式填补 / Reject partial dates, no imputation",
+        "若 SAP 规定日插补：--ae-partial-date-impute day-first → YYYY-MM 补当月 01 日，"
+        "YYYY 仍留空（不猜测月份）",
     ],
+    date_window="⚠️ 部分日期口径由 SAP 规定；本引擎默认留空，日插补须显式开启并置 ASTDTF='D'",
+    missing="部分日期且未开启插补 → ASTDT 空白（不猜测）",
     reference="ADaMIG v1.1 §4（OCCDS 日期解析）"))
+
+_register(_rule(
+    "ADAE", "ASTDTF", "Start Date Imputation Flag / 起始日插补标志", "flag", "ADAE",
+    ["ASTDT", "AE.AESTDTC"], [],
+    [
+        "ASTDT 由部分日期插补而来 → 'D'（日被插补）",
+        "ASTDT 直接解析自完整日期或留空 → 空白",
+    ],
+    missing="未插补 → 空白",
+    reference="ADaMIG v1.1 §4（插补须可追溯）"))
 
 _register(_rule(
     "ADAE", "AENDT", "Analysis End Date / 分析用结束日期", "timing", "AE",
@@ -231,20 +249,25 @@ _register(_rule(
         "  若 日期 <  TRTSDT → (日期 - TRTSDT)",
         "任一日期缺失 → 空白（不猜测）",
     ],
-    date_window="相对研究日以 TRTSDT 为锚；⚠️ 未含「末次给药 + X 天随访窗」上限，该窗须由 SAP 规定",
+    date_window="相对研究日以 TRTSDT 为锚，与 TRTEMFL 窗口无关"
+                "（--ae-window-days 只改标志、不改 ADY）；⚠️ ASTDT 若来自部分日期插补，"
+                "ADY 随之基于插补日计算（口径须由 SAP 规定）",
     missing="TRTSDT 或事件日期缺失 → ADY 空白",
     reference="ADaMIG v1.1 §4（OCCDS 相对日 ADY）"))
 
 _register(_rule(
     "ADAE", "TRTEMFL", "Treatment-Emergent Flag / 治疗期发生事件标志", "flag", "ADAE/ADSL",
-    ["ASTDT", "ADSL.TRTSDT"], ["ASTDT"],
+    ["ASTDT", "ADSL.TRTSDT", "ADSL.TRTEDT"], ["ASTDT"],
     [
         "若 ASTDT >= TRTSDT（起始日不早于首次给药日）→ 'Y'",
         "若 ASTDT <  TRTSDT → 'N'",
+        "默认不设上限（多数 SAP 口径）；若 SAP 规定随访窗，用 --ae-window-days N 追加"
+        "「ASTDT <= TRTEDT + N 天」上限，TRTEDT 缺失时不做上限判定",
         "任一日期缺失 → 空白（不猜测）",
     ],
-    date_window="⚠️ 官方核实：本引擎用「起始日不早于首次给药日」的最常用定义，"
-                "未纳入「末次给药 + X 天随访窗」上限，该窗口须由 SAP 规定",
+    date_window="⚠️ 官方核实：治疗期发生窗口由 SAP 规定——默认「起始日不早于首次给药日」"
+                "且无上限；随访窗（末次给药 + X 天）须用 --ae-window-days 显式开启，"
+                "窗口值不得硬编码猜测",
     missing="ASTDT 或 TRTSDT 缺失 → 空白",
     reference="ADaMIG v1.1 §4（治疗期发生事件定义）"))
 

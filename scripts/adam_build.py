@@ -15,6 +15,12 @@ v0.3.0 新增：
   ABLFL / BASE / CHG / PCHG / ADY / TRTEMFL 等 ADaMIG v1.1 核心变量，
   直接供 ct-tlf / ct-analysis 消费。同样零外部依赖、可复现、可测。
 
+v0.5.0 新增（SAP 口径开关，默认值保持向后兼容）：
+  --adsl-population       ADSL 受试者集合口径（ALL/SAFFL/ITT/FAS/PPS）
+  --ae-window-days        TRTEMFL 上限窗口（末次给药 + N 天）
+  --ae-partial-date-impute AE 起始日部分日期口径（none / day-first，后者置 ASTDTF='D'）
+  三个开关均写入 build_manifest.json 的 buildOptions，repro-check 同步透传。
+
 所有文件路径经白名单校验，杜绝注入 / RCE。
 """
 import os
@@ -34,7 +40,7 @@ _SAFE_PATH_RE = re.compile(r'^[A-Za-z0-9_./:\\$\-]+$')  # $: 放行 UNC 管理�
 R_PKGS = ["admiral", "metacore", "metatools", "xportr", "haven"]
 
 # 引擎版本（§22.5 ALCOA+ / §22.3 可复现性 manifest 用；变更推导逻辑时必须递增）
-_ENGINE_VERSION = '0.4.0'
+_ENGINE_VERSION = '0.5.0'
 
 # 标准工件版本 pin（ct-base §22.4；清单见 references/adam_version_pin.json）
 _VERSION_PIN_PATH = os.path.join(HERE, '..', 'references', 'adam_version_pin.json')
@@ -89,7 +95,9 @@ ADAE_FIELDS = [
     'AESEV', 'ASEV', 'ASEVN', 'AESER', 'AEREL', 'AEACN',
     # AESTDTC / AEENDTC 为 SDTM 源值原样保留（ADaMIG 可追溯性要求：分析用 ASTDT/AENDT
     # 与其来源并存，便于审阅方回溯）；ASTDT/AENDT 为解析后的分析日期。
-    'AESTDTC', 'AEENDTC', 'ASTDT', 'AENDT', 'ADY', 'TRTEMFL',
+    # ASTDTF 为分析起始日插补标志：仅当启用 --ae-partial-date-impute day-first
+    # 并对 YYYY-MM 补当月 01 日时置 'D'（ADaMIG v1.1 §4：插补须可追溯）。
+    'AESTDTC', 'AEENDTC', 'ASTDT', 'ASTDTF', 'AENDT', 'ADY', 'TRTEMFL',
     'AOCCFL', 'AOCCSFL', 'AOCCPFL', 'ANL01FL',
     'SRCDOM', 'SRCSEQ', 'TRACE',
 ]
@@ -331,7 +339,21 @@ def _age_bucket(age):
     return '>=75'
 
 
-def build_adsl(dm_rows, ex_rows=None, ae_rows=None):
+# ---------------------------------------------------------------------------
+# ADSL 受试者集合口径（ADaMIG v1.1 §2：ADSL 装载进入分析人群的受试者）
+# 口径本身由 SAP 规定，引擎不预设：'ALL' 为不过滤（向后兼容）。
+# ---------------------------------------------------------------------------
+ADSL_POPULATIONS = ('ALL', 'SAFFL', 'ITT', 'FAS', 'PPS')
+_ADSL_POP_FLAG = {'ALL': None, 'SAFFL': 'SAFFL', 'ITT': 'ITTFL',
+                  'FAS': 'FASFL', 'PPS': 'PPSFL'}
+
+# ADAE 分析起始日部分日期插补口径（ADaMIG v1.1 §4；口径由 SAP 规定）：
+#   'none'      —— 部分日期留空、TRTEMFL 留空（默认，不猜测）
+#   'day-first' —— 仅对 YYYY-MM 补当月 01 日并置 ASTDTF='D'；YYYY 不补（不猜测月份）
+AE_PARTIAL_DATE_IMPUTE = ('none', 'day-first')
+
+
+def build_adsl(dm_rows, ex_rows=None, ae_rows=None, population='ALL'):
     """从 SDTM DM/EX/AE 推导标准 ADSL（受试者水平分析数据集）。
 
     推导规则（对照 admiral::derive_vars_* 家族语义）：
@@ -344,6 +366,13 @@ def build_adsl(dm_rows, ex_rows=None, ae_rows=None):
       - TRT01P/A: 计划/实际治疗组，优先取 EX，回退 DM.ARM
       - AGEGR1  : 年龄分组（见 _age_bucket）
       - 时间线  : RANDDT / TRTSDT / TRTEDT 透传（优先 DM，EX 回退）
+
+    参数：
+      population : ADSL 受试者集合口径（见 ADSL_POPULATIONS）。ADaM ADSL 应只装载
+                   进入分析人群的受试者；具体口径由 SAP 规定。'ALL'（默认）= 不过滤，
+                   保留源 DM 全量（向后兼容，适用于 DM 本身仅含入组受试者或 SDTM 缺 EX 的
+                   场景）；'SAFFL'/'ITT'/'FAS'/'PPS' = 仅保留对应人群标志为 'Y' 的受试者。
+                   若过滤后为空，回退全量并在 stderr 告警（避免产出空 ADSL 而静默失败）。
     """
     ex_subj = {r.get('USUBJID'): r for r in (ex_rows or [])}
 
@@ -391,6 +420,21 @@ def build_adsl(dm_rows, ex_rows=None, ae_rows=None):
                                   'ADSL.001', 'ADSL population flags derivation'),
         }
         rows.append(row)
+
+    # ---- 受试者集合过滤（口径见 ADSL_POPULATIONS）----
+    pop = str(population or 'ALL').strip().upper()
+    if pop not in _ADSL_POP_FLAG:
+        raise ValueError(f"未知 ADSL 人群口径：{population!r}"
+                         f"（可选 {'/'.join(ADSL_POPULATIONS)}）")
+    pop_flag = _ADSL_POP_FLAG[pop]
+    if pop_flag:
+        kept = [r for r in rows if str(r.get(pop_flag, '')).strip().upper() == 'Y']
+        if not kept and rows:
+            print(f"[警告] ADSL 人群口径 {pop}（{pop_flag}='Y'）过滤后无受试者，"
+                  f"已回退源 DM 全量 {len(rows)} 条；请核对 DM/EX 是否缺失给药记录",
+                  file=sys.stderr)
+        else:
+            rows = kept
     return rows, ADSL_FIELDS
 
 
@@ -402,7 +446,7 @@ def build_adsl(dm_rows, ex_rows=None, ae_rows=None):
 # 基线判定规则的规范来源：references/baseline-extraction.md PART A §1–§4。
 # ===========================================================================
 def _adsl_index(adsl_rows):
-    """ADSL → {USUBJID: {trtsdt, trta, trtp, saffl}}，供事件级数据集回挂受试者属性。"""
+    """ADSL → {USUBJID: {trtsdt, trtedt, trta, trtp, saffl}}，供事件级数据集回挂受试者属性。"""
     idx = {}
     for r in (adsl_rows or []):
         uid = (r.get('USUBJID') or '').strip()
@@ -410,6 +454,7 @@ def _adsl_index(adsl_rows):
             continue
         idx[uid] = {
             'trtsdt': _parse_date(r.get('TRTSDT', '')),
+            'trtedt': _parse_date(r.get('TRTEDT', '')),
             'trta': r.get('TRT01A', '') or r.get('ARM', ''),
             'trtp': r.get('TRT01P', '') or r.get('ARM', ''),
             'saffl': r.get('SAFFL', ''),
@@ -418,19 +463,48 @@ def _adsl_index(adsl_rows):
 
 
 def _subj_attrs(adsl_idx, uid):
-    return adsl_idx.get(uid, {'trtsdt': None, 'trta': '', 'trtp': '', 'saffl': ''})
+    return adsl_idx.get(uid, {'trtsdt': None, 'trtedt': None,
+                              'trta': '', 'trtp': '', 'saffl': ''})
 
 
-def build_adae(ae_rows, adsl_idx):
+def _parse_astdt(value, partial_date_impute='none'):
+    """解析 AD AE 分析起始日 → (date|None, 是否经过插补)。
+
+    完整日期直接解析；部分日期按口径处理：
+      'none'      —— 返回 (None, False)，下游 TRTEMFL/ADY 留空（不猜测）；
+      'day-first' —— 仅 YYYY-MM 补当月 01 日（返回插补标记 True）；
+                     YYYY 不补（月份未知，补 1 月属于猜测）。
+    插补口径须由 SAP 规定，引擎只提供开关、不预设默认。
+    """
+    d = _parse_date(value)
+    if d is not None:
+        return d, False
+    if str(partial_date_impute or 'none').strip().lower() == 'day-first':
+        m = re.match(r'^(\d{4})-(\d{1,2})$', str(value or '').strip())
+        if m:
+            year, month = int(m.group(1)), int(m.group(2))
+            if 1 <= month <= 12:
+                try:
+                    return datetime.date(year, month, 1), True
+                except ValueError:      # 年份越界等非法值
+                    return None, False
+    return None, False
+
+
+def build_adae(ae_rows, adsl_idx, ae_window_days=None,
+               partial_date_impute='none'):
     """SDTM AE → ADAE（OCCDS，ADaMIG v1.1 §4）。
 
     派生规则：
-      - ASTDT/AENDT : 分析用起止日期（源 AESTDTC/AESTDAT，不做隐式日期填补）
+      - ASTDT/AENDT : 分析用起止日期（源 AESTDTC/AENDAT，不做隐式日期填补）；
+                      部分日期仅在 partial_date_impute='day-first' 时把 YYYY-MM 补当月
+                      01 日，并置 ASTDTF='D' 标识插补（否则留空、ASTDTF 留空）。
+      - ASTDTF      : 分析起始日插补标志（'D'=日被插补；空=未插补）
       - ADY         : 相对研究日（见 _ady，无第 0 天）
-      - TRTEMFL     : 治疗期发生事件 = ASTDT >= TRTSDT → 'Y'/'N'；
-                      ⚠️ 官方核实：本引擎用「起始日不早于首次给药日」的最常用定义，
-                      未纳入「末次给药 + X 天随访窗」上限，该窗口须由 SAP 规定。
-                      任一日期缺失时留空（不猜测），下游须按 SAP 处理缺失。
+      - TRTEMFL     : 治疗期发生事件 = ASTDT ≥ TRTSDT → 'Y'/'N'。
+                      默认不设上限（GT/多数 SAP 口径）；若 SAP 规定「末次给药 + X 天」
+                      随访窗，用 ae_window_days=X 启用上限（ASTDT ≤ TRTEDT + X）；
+                      TRTEDT 缺失时不做上限判定（不猜测）。任一日期缺失时留空。
       - ASEV/ASEVN  : 分析用严重程度及其数值化（MILD/MODERATE/SEVERE → 1/2/3）
       - AOCCFL      : 受试者内首次发生标志
       - AOCCSFL     : 受试者 × SOC(AEBODSYS) 内首次发生标志
@@ -443,7 +517,7 @@ def build_adae(ae_rows, adsl_idx):
         src = _resolve(r, AE_COLMAP)
         uid = (src.get('USUBJID', '') or '').strip()
         att = _subj_attrs(adsl_idx, uid)
-        astdt = _parse_date(src.get('ASTDT', ''))
+        astdt, astdt_imputed = _parse_astdt(src.get('ASTDT', ''), partial_date_impute)
         aendt = _parse_date(src.get('AENDT', ''))
         aesev = (src.get('AESEV', '') or '').strip().upper()
         # AEDECOD 优先取已编码 PT；ct-sdtm 产物无 MedDRA 编码时回退 AELLT / AETERM。
@@ -451,13 +525,20 @@ def build_adae(ae_rows, adsl_idx):
         aeterm = (src.get('AETERM', '') or '').strip()
         aedecod = (src.get('AEDECOD', '') or '').strip() or aeterm
         aebodsys = (src.get('AEBODSYS', '') or '').strip()
-        seq = int(src.get('SEQ')) if _is_number(src.get('SEQ')) else i
+        # 数值列常以 '1.0' 形态出现（XPT→CSV 转换/浮点序号），先 float 再 int，
+        # 否则 int('1.0') 直接抛 ValueError
+        seq = int(float(src.get('SEQ'))) if _is_number(src.get('SEQ')) else i
 
         trtsdt = att['trtsdt']
+        trtedt = att.get('trtedt')
         if astdt is None or trtsdt is None:
             trtemfl = ''
         else:
-            trtemfl = 'Y' if astdt >= trtsdt else 'N'
+            window_end = None
+            if ae_window_days is not None and trtedt is not None:
+                window_end = trtedt + datetime.timedelta(days=int(ae_window_days))
+            trtemfl = 'Y' if (astdt >= trtsdt and
+                              (window_end is None or astdt <= window_end)) else 'N'
 
         recs.append({
             'STUDYID': (src.get('STUDYID', '') or '').strip(),
@@ -481,6 +562,7 @@ def build_adae(ae_rows, adsl_idx):
             'AESTDTC': (src.get('ASTDT', '') or '').strip(),
             'AEENDTC': (src.get('AENDT', '') or '').strip(),
             'ASTDT': _fmt_date(astdt),
+            'ASTDTF': 'D' if astdt_imputed else '',
             'AENDT': _fmt_date(aendt),
             'ADY': _out(_ady(astdt, trtsdt)),
             'TRTEMFL': trtemfl,
@@ -565,7 +647,9 @@ def _build_bds_domain(rows, adsl_idx, colmap, srcdom, fields):
         aval = _num(src.get('STRESN')) if not _is_blank(src.get('STRESN')) else _num(orres)
         avalc = (src.get('STRESC', '') or str(orres or '')).strip()
         paramcd = (src.get('TESTCD', '') or '').strip().upper() or _derive_paramcd(test)
-        seq = int(src.get('SEQ')) if _is_number(src.get('SEQ')) else i
+        # 数值列常以 '1.0' 形态出现（XPT→CSV 转换/浮点序号），先 float 再 int，
+        # 否则 int('1.0') 直接抛 ValueError
+        seq = int(float(src.get('SEQ'))) if _is_number(src.get('SEQ')) else i
         adt = _parse_date(src.get('DTC', ''))
 
         staged.append({
@@ -656,16 +740,19 @@ def _build_bds_domain(rows, adsl_idx, colmap, srcdom, fields):
     return out, fields
 
 
-def build_bds(adsl, ae=None, lb=None, vs=None, adrs=None):
+def build_bds(adsl, ae=None, lb=None, vs=None, adrs=None,
+              ae_window_days=None, partial_date_impute='none'):
     """从 ADSL + SDTM 事件级源域推导 ADAE / ADLB / ADVS / ADRS（U3）。
 
     参数：
-      adsl : ADSL 行（build_adsl 的产物），提供 TRTSDT / TRT01A / TRT01P / SAFFL。
+      adsl : ADSL 行（build_adsl 的产物），提供 TRTSDT / TRTEDT / TRT01A / TRT01P / SAFFL。
       ae   : SDTM AE 行 → ADAE（OCCDS）。传 None 表示不构建该数据集。
       lb   : SDTM LB 行 → ADLB（BDS）。
       vs   : SDTM VS 行 → ADVS（BDS）。
       adrs : SDTM RS / TR 行 → ADRS（肿瘤反应 BDS）。期望含域中
              PARAMCD ∈ ('OVRLRESP', 'BDIRRESP')，AVALC ∈ ('CR','PR','SD','PD','NE')。
+      ae_window_days       : TRTEMFL 上限窗口（末次给药 + N 天），默认 None = 不设上限。
+      partial_date_impute  : AE 部分日期插补口径（见 AE_PARTIAL_DATE_IMPUTE）。
 
     返回：{数据集名: (rows, fieldnames)}，仅含实参非 None 的数据集，
           与 build_adsl 的 (rows, fields) 返回约定同构，可直接喂给 _write_csv。
@@ -673,7 +760,8 @@ def build_bds(adsl, ae=None, lb=None, vs=None, adrs=None):
     adsl_idx = _adsl_index(adsl)
     out = {}
     if ae is not None:
-        out['ADAE'] = build_adae(ae, adsl_idx)
+        out['ADAE'] = build_adae(ae, adsl_idx, ae_window_days=ae_window_days,
+                                 partial_date_impute=partial_date_impute)
     if lb is not None:
         out['ADLB'] = _build_bds_domain(lb, adsl_idx, LB_COLMAP, 'LB', ADLB_FIELDS)
     if vs is not None:
@@ -847,6 +935,17 @@ def main():
     ap.add_argument("--repro-check", action="store_true",
                     help="重跑推导并与 out 目录现存 adam_*.csv 逐 cell 比对（§22.3 可复现性自检；检出差异退出码 1）")
     ap.add_argument("--repro-report", help="--repro-check 用：diff envelope 输出路径（JSON）")
+    ap.add_argument("--adsl-population", default="ALL", type=lambda s: s.strip().upper(),
+                    choices=list(ADSL_POPULATIONS),
+                    help="ADSL 受试者集合口径（SAP 规定）：ALL=源 DM 全量（默认）；"
+                         "SAFFL/ITT/FAS/PPS=仅保留该人群标志为 'Y' 的受试者")
+    ap.add_argument("--ae-window-days", type=int, default=None, metavar="N",
+                    help="治疗期发生窗口上限：AESTDT ≤ 末次给药日 + N 天（默认不设上限；"
+                         "N 须由 SAP 规定，引擎不预设）")
+    ap.add_argument("--ae-partial-date-impute", default="none",
+                    choices=list(AE_PARTIAL_DATE_IMPUTE),
+                    help="AE 起始日部分日期口径（SAP 规定）：none=留空（默认）；"
+                         "day-first=YYYY-MM 补当月 01 日并置 ASTDTF='D'")
     args = ap.parse_args()
 
     if args.install:
@@ -870,7 +969,10 @@ def main():
     # ---- §22.3 可复现性自检（--repro-check）：与 ct-sdtm repro_check 同构 ----
     if getattr(args, "repro_check", False):
         import json as _json
-        env = repro_check(args.sdtm, args.out, args.datasets or 'ADSL')
+        env = repro_check(args.sdtm, args.out, args.datasets or 'ADSL',
+                          population=args.adsl_population,
+                          ae_window_days=args.ae_window_days,
+                          partial_date_impute=args.ae_partial_date_impute)
         if args.repro_report:
             with open(args.repro_report, "w", encoding="utf-8") as f:
                 _json.dump(env, f, ensure_ascii=False, indent=2)
@@ -889,6 +991,9 @@ def main():
         write_files=not args.preview,
         write_traceability_=not args.preview and not getattr(args, "no_traceability", False),
         write_manifest_=not args.preview,
+        population=args.adsl_population,
+        ae_window_days=args.ae_window_days,
+        partial_date_impute=args.ae_partial_date_impute,
     )
 
     if args.preview:
@@ -968,12 +1073,14 @@ def main():
     return 0
 
 
-def build_manifest(out_dir, datasets_written, sdtm_dir=None):
+def build_manifest(out_dir, datasets_written, sdtm_dir=None, build_options=None):
     """构建产物 manifest（ct-base §22.4 / §22.5）。
 
     内容：版本 pin 清单快照 + processDefinitionVersion 组合指纹 + 引擎版本 +
-    生成时间 + 本次写出数据集清单 + SDTM 输入目录。写出 build_manifest.json，
-    供 §22.3 repro-check 与监管稽查直接消费。
+    生成时间 + 本次写出数据集清单 + SDTM 输入目录 + SAP 口径开关（buildOptions）。
+    写出 build_manifest.json，供 §22.3 repro-check 与监管稽查直接消费。
+    build_options 记录 ADSL 人群口径 / AE 窗口 / 部分日期插补口径——三者都会改变输出，
+    不记录则 repro-check 无法判定「同过程定义」。
     """
     import json
     pin = load_version_pin()
@@ -983,6 +1090,9 @@ def build_manifest(out_dir, datasets_written, sdtm_dir=None):
         'generatedAt': datetime.datetime.now().isoformat(timespec='seconds'),
         'sdtmInput': os.path.abspath(sdtm_dir) if sdtm_dir else None,
         'datasetsWritten': datasets_written,
+        'buildOptions': build_options or {'adslPopulation': 'ALL',
+                                          'aeWindowDays': None,
+                                          'aePartialDateImpute': 'none'},
         'versionPin': {
             'pinDate': pin.get('pinDate'),
             'unPinned': bool(pin.get('_unPinned')),
@@ -1000,7 +1110,8 @@ def build_manifest(out_dir, datasets_written, sdtm_dir=None):
 
 # 对标 ct-sdtm sdtm_validate.repro_check（ct-base §22.3 可复现性校验）：
 # 同输入（SDTM 目录 + 数据集清单）重跑推导，与 out_dir 现存 adam_*.csv 逐 cell 比对。
-def repro_check(sdtm_dir, out_dir, datasets, max_diffs_per_file=20):
+def repro_check(sdtm_dir, out_dir, datasets, max_diffs_per_file=20,
+                population='ALL', ae_window_days=None, partial_date_impute='none'):
     # §22.19 (CL-005)「读答案即泄漏」一票否决：推导输入只能来自 SDTM 目录，
     # 绝不以 out_dir 现存 adam_*.csv 作为推导口径来源（out_dir 仅作只读基线比对）。
     sdtm_dir = os.path.abspath(sdtm_dir)
@@ -1044,7 +1155,9 @@ def repro_check(sdtm_dir, out_dir, datasets, max_diffs_per_file=20):
         requested = [d.strip().upper() for d in datasets.split(',') if d.strip()] \
             if isinstance(datasets, str) else list(datasets)
         _run_build(sdtm_dir, tmp, requested, write_traceability_=False,
-                   write_manifest_=False)
+                   write_manifest_=False, population=population,
+                   ae_window_days=ae_window_days,
+                   partial_date_impute=partial_date_impute)
         rebuilt = _snapshot(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1099,10 +1212,13 @@ def repro_check(sdtm_dir, out_dir, datasets, max_diffs_per_file=20):
 
 
 def _run_build(sdtm_dir, out_dir, requested, write_files=True,
-               write_traceability_=True, write_manifest_=True):
+               write_traceability_=True, write_manifest_=True,
+               population='ALL', ae_window_days=None, partial_date_impute='none'):
     """推导核心路径（main / preview / repro_check 共用）。
 
     write_files=False 时只推导不落盘（preview 用）。
+    population / ae_window_days / partial_date_impute 为 SAP 口径开关（见 build_adsl /
+    build_adae），须与 manifest 一并记录，否则 repro-check 无法复现同一口径。
     返回 (datasets_written, datasets_dict)：前者是实际写出/构建成功的数据集名清单，
     后者是 {DATASET: (rows, fields)} 供 traceability 消费。
     """
@@ -1118,13 +1234,15 @@ def _run_build(sdtm_dir, out_dir, requested, write_files=True,
     ex_rows = _read_csv(ex_path) if os.path.exists(ex_path) else []
     ae_rows = _read_csv(ae_path) if os.path.exists(ae_path) else []
 
-    adsl_rows, fields = build_adsl(dm_rows, ex_rows, ae_rows)
+    adsl_rows, fields = build_adsl(dm_rows, ex_rows, ae_rows, population=population)
 
     bds = build_bds(
         adsl_rows,
         ae=(ae_rows if 'ADAE' in requested and os.path.exists(ae_path) else None),
         lb=(_read_csv(lb_path) if 'ADLB' in requested and os.path.exists(lb_path) else None),
         vs=(_read_csv(vs_path) if 'ADVS' in requested and os.path.exists(vs_path) else None),
+        ae_window_days=ae_window_days,
+        partial_date_impute=partial_date_impute,
     )
 
     adtte_rows, adtte_fields = None, None
@@ -1174,7 +1292,10 @@ def _run_build(sdtm_dir, out_dir, requested, write_files=True,
             print(f"[溯源][警告] traceability 产出失败：{e!r}")
 
     if write_manifest_:
-        build_manifest(out_dir, datasets_written, sdtm_dir=sdtm_dir)
+        build_manifest(out_dir, datasets_written, sdtm_dir=sdtm_dir,
+                       build_options={'adslPopulation': str(population or 'ALL').upper(),
+                                      'aeWindowDays': ae_window_days,
+                                      'aePartialDateImpute': partial_date_impute})
 
     return datasets_written, datasets_dict
 

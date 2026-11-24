@@ -7,6 +7,18 @@
 # 标准 ADSL 推导；本 R 模板用于需要 admiral 专科扩展（onco/neuro/vaccine）
 # 或严格 CDISC 校验的场景。
 # 版本基线：ADaMIG v1.1 主用 + Define-XML v2.1（def:Subclass）。
+#
+# ┌──────────────────────────────────────────────────────────────────────────┐
+# │ ✅ API 签名已核实（2026-11-21）：本机 admiral 1.5.0 NAMESPACE + formals   │
+# │ 逐一比对通过。已修复历史版本中的无效调用：                              │
+# │   - derive_vars_ameta（admiral 从不导出）→ 删除，用原生派生替代           │
+# │   - admiral::vars()（未导出）→ rlang::exprs()                            │
+# │   - derive_vars_merged(new_vars_values=...)（无此形参）→ new_vars 内联赋值│
+# │   - derive_vars_extreme_event(event_flag/false_value/true_value=...)     │
+# │     （非其形参）→ events = list(event(...)) 声明式写法                   │
+# │ 注意：API 随 admiral 版本漂移，升级后须重新核实（复用 ct-adam 的         │
+# │       r_libs.py Rscript 安全执行层做 NAMESPACE 探针）。                  │
+# └──────────────────────────────────────────────────────────────────────────┘
 # =============================================================================
 
 # ---------------------------------------------------------------------------
@@ -32,7 +44,7 @@ lb  <- haven::read_xpt("out/sdtm/sdtm_lb.xpt")
 vs  <- haven::read_xpt("out/sdtm/sdtm_vs.xpt")
 
 # ---------------------------------------------------------------------------
-# 2. 构建 ADSL（受试者水平分析数据集）-- 真实 derive 调用（非占位）
+# 2. 构建 ADSL（受试者水平分析数据集）-- 真实 derive 调用（已按 admiral 1.5.0 核实）
 # ---------------------------------------------------------------------------
 adsl <- dm %>%
   # 合并计划/实际治疗组（来自 EX）
@@ -43,25 +55,27 @@ adsl <- dm %>%
   ) %>%
   # 分析年龄（对照 ADaMIG AGE 派生）
   admiral::derive_vars_aage() %>%
-  # 元数据变量（SAFFL/RANDFL 等标准标志）
-  admiral::derive_vars_ameta(
-    by_vars = rlang::exprs(USUBJID),
-    meta_vars = rlang::exprs(ARM, ARMCD)
-  ) %>%
+  # 元数据变量（SAFFL/RANDFL 等标准标志）——由下方人群标志段显式派生，
+  # admiral 无 derive_vars_ameta()，故此处不再调用不存在的函数。
   # 筛选/安全人群标志：有给药记录即入安全人群
+  # new_vars_values 非 derive_vars_merged 形参，改用 new_vars 内联赋值
   admiral::derive_vars_merged(
     dataset_add = ex,
     by_vars = rlang::exprs(USUBJID),
-    new_vars = rlang::exprs(SAFFL),
-    new_vars_values = rlang::exprs("Y")
+    new_vars = rlang::exprs(SAFFL = "Y")
   ) %>%
-  # 随机化标志
+  # 随机化标志：以 RANDDT 非空为事件，用声明式 event() 声明
+  # （derive_vars_extreme_event 的真实形参为 events=list(event(...))）
   admiral::derive_vars_extreme_event(
-    by_vars = exprs(USUBJID),
-    order = exprs(RANDDT),
-    new_vars = exprs(RANDFL),
-    event_flag = exprs(RANDDT != ""),
-    false_value = "N", true_value = "Y"
+    by_vars = rlang::exprs(USUBJID),
+    events = list(
+      admiral::event(
+        dataset_name = "dm",
+        condition = rlang::exprs(!is.na(RANDDT) & RANDDT != ""),
+        set_values_to = rlang::exprs(RANDFL = "Y")
+      )
+    ),
+    source_datasets = list(dm = dm)
   )
 
 # 分析集划分（ITT/FAS 通常等同安全人群；PPS 需完成治疗）
@@ -75,11 +89,12 @@ adsl$PPSFL <- ifelse(adsl$COMPFL == "Y" & adsl$SAFFL == "Y", "Y", "N")
 # ---------------------------------------------------------------------------
 adae <- admiral::derive_vars_merged(
   ae, dataset_add = adsl,
-  by_vars = admiral::vars(USUBJID)
+  by_vars = rlang::exprs(USUBJID)
 )
 # ADTTE 时间-事件：需用 admiral::derive_param_tte（按终点参数扩展）
 # adtte <- admiral::derive_param_tte(
-#   dataset = adsl, start_date = TRTSDT, event_date = ...)
+#   dataset = adsl, dataset_adsl = adsl, start_date = TRTSDT,
+#   event_conditions = list(...), censor_conditions = list(...))
 
 # ---------------------------------------------------------------------------
 # 4. 导出 XPT + 可追溯元数据（Define-XML v2.1 适配）

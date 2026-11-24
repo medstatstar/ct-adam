@@ -1,16 +1,16 @@
 {
   "skill": "ct-adam",
-  "version": "0.9.7",
+  "version": "0.9.8",
   "title": {
     "zh": "ADaM 分析数据集工作台",
     "en": "ADaM Analysis Dataset Workbench"
   },
   "subtitle": {
-    "zh": "将合规 SDTM 按 CDISC ADaMIG 推导为分析就绪数据集（ADSL/BDS/OCCDS/ADTTE/ADRS）+ 合规校验与 Data Fitness Score；可选 CDISC CORE 官方规则外置校验轨（Q2）",
-    "en": "Derive analysis-ready ADaM from compliant SDTM per CDISC ADaMIG (ADSL/BDS/OCCDS/ADTTE/ADRS) + Compliance validation & Data Fitness Score; optional CDISC CORE official-rule external validation track (Q2)"
+    "zh": "将 SDTM 按 ADaMIG 推导为分析就绪 ADaM 数据集",
+    "en": "Derive analysis-ready ADaM datasets from SDTM per ADaMIG"
   },
   "theme": {
-    "brand": "clinical-blue",
+    "brand": "ct-tier-b",
     "mode": "light"
   },
   "backend": {
@@ -1181,7 +1181,12 @@
     {
       "id": "deid",
       "label_zh": "敏感信息屏蔽",
-      "label_en": "Sensitive Information Masking"
+      "label_en": "Sensitive info masking"
+    },
+    {
+      "id": "settings",
+      "label_zh": "系统选项",
+      "label_en": "System Options"
     },
     {
       "id": "history",
@@ -2540,5 +2545,55 @@
     "tier": "B",
     "deidGate": "required",
     "skillPackagePublish": "forbidden"
+  },
+  "systemOptions": {
+    "sections": [
+      {
+        "id": "general",
+        "title": {
+          "zh": "通用设置",
+          "en": "General"
+        },
+        "fields": [
+          {
+            "key": "defaultLang",
+            "type": "select",
+            "label": {
+              "zh": "默认界面语言",
+              "en": "Default UI language"
+            },
+            "hint": {
+              "zh": "设置后刷新生效；顶栏语言按钮可临时切换。",
+              "en": "Takes effect after refresh; the top-bar button can switch temporarily."
+            },
+            "options": [
+              {
+                "value": "zh",
+                "label": {
+                  "zh": "中文",
+                  "en": "Chinese"
+                }
+              },
+              {
+                "value": "en",
+                "label": {
+                  "zh": "英文",
+                  "en": "English"
+                }
+              }
+            ],
+            "default": "zh"
+          }
+        ]
+      }
+    ]
+  },
+  "systemSettings": {
+    "host": {
+      "label": {
+        "zh": "系统选项",
+        "en": "System Options"
+      }
+    }
   }
 }

@@ -1,3 +1,66 @@
+
+
+## 0.9.8 — 2026-11-24 · CDISC Pilot01 双份核查驱动的引擎加固（ADSL 人群 / AE 日期口径 / TRTEMFL 窗口）
+
+**动因**：CDISC Pilot01 双份核查（`out/cdisc_pilot01_qc/`）暴露两处实质性差异——
+① 引擎 ADSL 输出 306 条（源 DM 全量），GT ADSL 为 ITT 人群 254 条；
+② TRTEMFL=Y 1120 vs GT 1126（差 6 条）。逐记录溯源后确认②的根因**不是**「末次给药随访窗」
+（实测 GT 的 TRTEMFL=Y 恰等于 `ASTDT >= TRTSDT`，1126 条零上限约束），而是**部分日期口径**：
+GT 对 `AESTDTC=YYYY-MM` 补当月 01 日并置 `ASTDTF='D'`（15 条，其中 6 条因此转为 Y），
+引擎原实现一律留空。原文档里「未纳入末次给药 + X 天」的限制说明属误归因，已更正。
+
+**引擎 0.4.0 → 0.5.0**（`scripts/adam_build.py`；默认值全部向后兼容）
+
+- `build_adsl(..., population='ALL')` / CLI `--adsl-population ALL|SAFFL|ITT|FAS|PPS`：按分析人群装载
+  ADSL 受试者；过滤后为空 → 回退源 DM 全量并 stderr 告警（不产出空 ADSL、不静默失败）。
+- `build_adae(..., partial_date_impute='none'|'day-first')` / CLI `--ae-partial-date-impute`：
+  `day-first` 仅对 YYYY-MM 补当月 01 日（YYYY 不补，月份未知不猜测），并置 `ASTDTF='D'`。
+- `build_adae(..., ae_window_days=None)` / CLI `--ae-window-days N`：把「末次给药 + N 天」上限做成
+  SAP 开关（`ASTDT <= TRTEDT + N`）；默认不设上限；TRTEDT 缺失时不做上限判定。
+- ADAE 变量集新增 `ASTDTF`（插补标志，ADaMIG v1.1 §4 可追溯性要求）。
+- `build_manifest.json` 新增 `buildOptions`（adslPopulation / aeWindowDays / aePartialDateImpute）；
+  `--repro-check` 同步透传三项口径，否则无法判定「同过程定义」。
+- 同步更新：`pseudocode.py`（ADAE.ASTDTF 新规则 / ADSL.SAFFL 装载口径 / ADAE.TRTEMFL 窗口措辞）、
+  `traceability.py`（ADAE.001 去掉过时的 `TRTSDT<=ASTDT<=TRTEDT` 表述）、`define_xml.py`
+  （ASTDTF 标签）、`spec_drive.py`（ADAE 默认字段镜像补 ASTDTF）。
+
+**验证**：`tests/` 198 passed / 2 skipped（`test_adam.py` 新增 14 例：人群过滤 6 / 插补 3 / 窗口 3 /
+字段契约 1 / 浮点 SEQ 1）；另加固 `SEQ='1.0'` 文本解析（原 `int('1.0')` 直接 ValueError，两处）。
+Pilot01 CLI 实跑（ITT + day-first）：ADSL 254、ADAE 1191、TRTEMFL=Y 1126、ASTDTF='D' 15（与 GT 同数）、
+`--repro-check` PASS。锚点 8/8 对齐 GT（原 6/8）；TRTEMFL 逐记录一致 1180/1191，残差 11 条全为
+「源日期仅到年」——引擎留空不猜、GT 置 N，对 `TRTEMFL="Y"` 分析口径无差异（已在报告披露）。
+默认口径（不带开关）仍为 ADSL 306 / TRTEMFL=Y 1120（26 条部分日期记录留空），无回归。
+
+**QA 门禁（ctqa --strict）由红转绿——两项均按「改配置、不动共享组件」处理（用户裁定）**
+
+- `ctqa.config.json` · `static.cjk_allow` 增 3 条**键名形状**正则（`^\s*deid<id>:\s*['"]` /
+  `^\s*scan<id>:\s*['"]` / `^\s*gateReg<id>:\s*['"]`），豁免 `wb-deid-page.js` / `wb-deid-i18n.js`
+  内嵌双语词典中的中文 zh 值（W0-016）。根因：`wb-deid-page.js` 是 ct-base 单一真源、三页逐字节分发，
+  其中的 `I18N.zh` 是**词典本身**而非界面残留，但检查器只自动排除首个 zh/en 块，识别不到第二个词典。
+  未改共享组件（改它会波及 sdtm/datacheck 两页）。
+- `ctqa.config.json` · `static.dom_id_allow` 增 `deidPrivacyOpt` / `deidDateShiftOpt`（W1-004）。
+  根因：两个 checkbox id 由 `wb-deid-page.js` 的 `sw()` 运行时拼出（`id="' + id + '"`），静态扫描看不到定义；
+  `getElementById` 侧取到的正是同一渲染产物的元素，非幽灵引用。
+- **负向探针**：注入 `var lbl = '真实残留中文'` / `alert('处理完成')` 仍被判死（豁免未放宽成空）；
+  词典条目 `deidFoo: '…'` 正常豁免。`static` 块通过 schema 校验。
+- **结果**：`ctqa run --layer W0 W1 P3 --strict` → **GREEN**，PASS 218 / FAIL 0 / WARN 1（动态模板提示）/ SKIP 4。
+
+## （未发布 · 本地改动）2026-11-21 深夜 · 口径更正：发送前强制打码
+
+- ct-base §5/§28.17 更正：自有 Coze 端点发送不构成出站/泄密；B 档技能发送前统一强制商业机密打码。
+- `adapters/coze_r_gateway_client.py` 改 redact-then-submit，`coze_r_gateway.py` / `coze_r_gateway_configs.json`（1.1.0）同步为新口径。mock 链路 4/4 通过。远端 0 执行，未升版本/发布。
+
+## （未发布 · 本地改动）2026-11-21 深夜 · 接入 B 档 R 统一网关
+
+- 新增 `adapters/coze_r_gateway.py` + `adapters/coze_r_gateway_configs.json`（ct-base 注入副本）与薄壳 `adapters/coze_r_gateway_client.py`（读配置构造 GatewaySpec）。默认 `network: none`、opt-in、仅脱敏/合成数据可出域；本技能 action 见配置（base-R 参数型，运行于 ct-samplesize 共用 Coze 后端 skill=analysis）。未升版本/发布，远端 0 执行。
+
+## （未发布 · 本地改动）2026-11-21 · 修复 adam_basic.R 无效 admiral API（可选 R 模板）
+
+- **动因**：移交文档第六/七部分诊断——`scripts/templates/adam_basic.R` 含实测不存在的调用：`derive_vars_ameta`（admiral 从不导出）、`admiral::vars()`（未导出，应用 `rlang::exprs()`）、`derive_vars_merged(new_vars_values=...)`（无此形参）、`derive_vars_extreme_event(event_flag/false_value/true_value=...)`（非其形参，真实为 `events=list(event(...))`）。
+- **处置**：本机 admiral 1.5.0 NAMESPACE + formals 逐一核实后，把 4 处无效调用改为真实等价写法（删除 derive_vars_ameta、改 exprs、内联 new_vars、声明式 event()），并在文件头加「已按 admiral 1.5.0 核实 + 版本漂移须重验」横幅。该模板定位为「可选增强引擎」（主引擎仍是零依赖 Python `adam_build.py`），修复不改变这一定位。
+- **验证**：R `parse()` 通过（20 表达式）；Python 剥离注释后核查——代码内 `admiral::` 调用仅剩 derive_vars_aage/derive_vars_extreme_event/derive_vars_merged/event（均真实存在），命名实参全部合法，无 new_vars_values / admiral::vars 残留。
+- **边界**：未升版本、未发布、未推送；仅修可选模板，主引擎未动。
+
 ## 2026-11-13 · 共享资产契约同步（§11 / §19.2，非 UI 决策变更，页面版本号不变）
 
 按 ct-base 2026-11-13 增补批次同步共享资产：`workbench/wb-list.css` 注入卡片动作统一右列锚点（`.wb-list-cardacts-bottom` + `--wb-cardact-right` / `--wb-cardact-gutter`）；`workbench/tokens.css` 补 `--wb-pill-base` / `--wb-cardact-right` / `--wb-cardact-gutter`；`publish/` 下同名副本一并同步。

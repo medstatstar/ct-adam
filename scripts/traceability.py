@@ -65,9 +65,11 @@ RULE_EXPR = {
         'PPSFL = (FASFL="Y" 且无重大方案违背 ? "Y" : "")'
     ),
     'ADAE.001': (
-        'ASTDT = date(AESTDTC); AENDT = date(AEENDTC); '
-        'ADY = AENDT - TRTSDT + 1; '
-        'TRTEMFL = (TRTSDT <= ASTDT <= TRTEDT ? "Y" : ""); '
+        'ASTDT = date(AESTDTC)（部分日期默认留空；--ae-partial-date-impute day-first 时 '
+        'YYYY-MM 补当月 01 日并置 ASTDTF="D"）; AENDT = date(AEENDTC); '
+        'ADY = ASTDT - TRTSDT + 1（无第 0 天）; '
+        'TRTEMFL = (ASTDT >= TRTSDT [且 --ae-window-days N 时 ASTDT <= TRTEDT + N] ? '
+        '"Y" : "N"；日期缺失留空); '
         'ASEVN = {MILD:1, MODERATE:2, SEVERE:3}[AESEV]; '
         'AOCCFL/AOCCSFL/AOCCPFL = 受试者内(×SOC/×PT)时序最早一条置 "Y"'
     ),
