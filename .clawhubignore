@@ -24,6 +24,8 @@ adapters/coze_project/
 **/ops.md
 tests/
 scripts/tests/
+# 内部证据产物（precision_stats 等），不进发布包
+var/
 
 # ── 补齐双份 ignore 差异项（2026-08-29）──
 *.py[cod]
@@ -36,3 +38,18 @@ Thumbs.db
 
 # 注入脚本备份（与 .gitignore 对齐；*.ctbase_bak_* 不匹配 *.bak*，须单列）
 *.ctbase_bak_*
+
+# ── §16.12 铁律（2026-11-29）：所有技能的工作台前端，均不随技能包发布 ──
+workbench/
+# ── 开发工具目录（§16.25，不随技能发布）──
+devtools/
+ctqa.config.json
+
+# §37.2-C 开发期检查器（零运行时引用；检查标准本身是 IP，严禁随包发布）
+scripts/wb_detail_check.py
+scripts/wb_detail_check.rules.json
+scripts/wb_ui_check.py
+
+# §37.2-C 开发期检查器 / 数据查看器（非运行部件；检查标准本身是 IP，严禁随包发布）
+scripts/query_entity.py
+references/dataset_viewer.md
