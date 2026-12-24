@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-sdtm_ct_gate.py — ADaM 导入期 SDTM 受控术语/合规门禁（ct-adam · F 项 · 纯本地零联网）
+sdtm_ct_gate.py — ADaM 导入期 SDTM 受控术语/合规门禁（ct-adam · F 项 · 纯本地不联网）
 
 用途：在 adam_build.py 吃 SDTM 之前做前置校验钩子（--gate 语义）：
   - 必备变量存在性（对齐 ct-datacheck DC.001 / P21 SD0056 语义）

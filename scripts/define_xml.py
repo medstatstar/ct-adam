@@ -4,7 +4,7 @@
 define_xml.py — Define-XML v2.1 元数据导出 + T1 规则自校验 (P1-1)
 
 设计纪律（对齐 ct-adam SKILL.md §2/§8 与方案 5.3）：
-- 纯标准库（xml.etree.ElementTree）、零联网、确定性可复现。
+- 纯标准库（xml.etree.ElementTree）、不联网、确定性可复现。
 - 从 adam_build 输出 CSV + 可选 spec（字段/标签/来源域）+ 伪代码注册表（变量级溯源）
   生成 ODM/Define 2.1 结构：ItemGroupDef（每数据集，def:Class 区分 ADSL/BDS/OCCDS）、
   ItemDef（每变量：Name/Label/DataType/Length/def:Origin）。
@@ -115,17 +115,20 @@ def _ds_name(fn):
 
 
 def load_adam_dir(adam_dir):
+    """加载 ADaM 目录（.csv/.txt/.xpt/.v8xpt/.sas7bdat），返回 {DS: (columns, rows)}。
+
+    统一走家族共享 dataset_viewer 的目录发现 + 行读取口径，与 adam_build / p21_check
+    同构；同名多格式 CSV 优先，保持既有 CSV 输出行为向后兼容。
+    """
     out = {}
     if not os.path.isdir(adam_dir):
         return out
-    for fn in sorted(os.listdir(adam_dir)):
-        if not fn.lower().endswith(".csv"):
-            continue
-        ds = _ds_name(fn)
-        with open(os.path.join(adam_dir, fn), encoding="utf-8-sig", newline="") as f:
-            rd = csv.DictReader(f)
-            cols = list(rd.fieldnames or [])
-            rows = [dict(r) for r in rd]
+    import dataset_viewer as dv
+    for ds, path in dv.list_input_files(adam_dir, "adam_").items():
+        rows = dv.load_rows(path)
+        cols = list(rows[0].keys()) if rows else [
+            c["name"] for c in dv.inspect_dataset(path).get("columns", [])
+        ]
         out[ds] = (cols, rows)
     return out
 
@@ -133,7 +136,8 @@ def load_adam_dir(adam_dir):
 # --------------------------------------------------------------------------- #
 # 生成 define.xml
 # --------------------------------------------------------------------------- #
-def build_define(adam_datasets, study_oid="CT-ADAM-STUDY", mdv_oid="MDV.1"):
+def build_define(adam_datasets, study_oid="CT-ADAM-STUDY", mdv_oid="MDV.1",
+                 spec_version=None):
     ET.register_namespace("odm", ODM_NS)
     ET.register_namespace("def", DEF_NS)
     ET.register_namespace("nci", NCI_NS)
@@ -150,7 +154,10 @@ def build_define(adam_datasets, study_oid="CT-ADAM-STUDY", mdv_oid="MDV.1"):
     study = ET.SubElement(odm, f"{{{ODM_NS}}}Study", {"OID": study_oid})
     gv = ET.SubElement(study, f"{{{ODM_NS}}}GlobalVariables")
     ET.SubElement(gv, f"{{{ODM_NS}}}StudyName").text = "CT-ADAM Study"
-    ET.SubElement(gv, f"{{{ODM_NS}}}StudyDescription").text = "Analysis-ready ADaM datasets"
+    _desc = "Analysis-ready ADaM datasets"
+    if spec_version:
+        _desc += f" | specVersion={spec_version}"
+    ET.SubElement(gv, f"{{{ODM_NS}}}StudyDescription").text = _desc
     ET.SubElement(gv, f"{{{ODM_NS}}}ProtocolName").text = "CT-ADAM"
     mdv = ET.SubElement(study, f"{{{ODM_NS}}}MetaDataVersion",
                         {"OID": mdv_oid, "Name": "ADaM Define-XML v2.1",
@@ -282,7 +289,20 @@ def main(argv=None):
     if not datasets:
         sys.stderr.write(f"[define_xml] 警告：{args.adam_dir} 未读取到任何数据集\n")
 
-    odm, ig_defs, item_defs = build_define(datasets)
+    # --spec 原为死参数（解析未用）：现读取其 meta.spec_version 写入 Define-XML，
+    # 支撑 spec 版本贯通到递交工件；缺 meta 时按无版本处理，不阻断。
+    spec_version = None
+    if args.spec:
+        try:
+            from spec_drive import load_spec
+            _spec = load_spec(args.spec)
+            if isinstance(_spec, dict) and isinstance(_spec.get("meta"), dict):
+                spec_version = _spec["meta"].get("spec_version")
+        except Exception as e:
+            sys.stderr.write(f"[define_xml] 警告：spec 版本读取失败（{type(e).__name__}），"
+                             "Define-XML 不带 specVersion；不影响数据集本身\n")
+
+    odm, ig_defs, item_defs = build_define(datasets, spec_version=spec_version)
     xml_text = serialize(odm)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:

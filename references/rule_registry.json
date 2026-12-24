@@ -2,7 +2,7 @@
   "schema": "ct-adam-rule-registry/1.0",
   "version": 1,
   "generated": "2026-10-16",
-  "note": "统一规则注册表：内部业务契约（ct-adam 推导语义正确性）× 外部机构规则（Pinnacle 21 递交合规性）。两类分区呈现，避免权威性混淆；schema 参考 CDISC CORE YAML（id/severity/authorities/scope）。",
+  "note": "统一规则注册表：内部业务契约（ct-adam 推导语义正确性）× 外部机构规则（公开校验规则递交合规性）。两类分区呈现，避免权威性混淆；schema 参考 CDISC CORE YAML（id/severity/authorities/scope）。",
   "p21_rules": [
     {
       "id": "AD0001",

@@ -1,10 +1,10 @@
-# AGENTS.md — ct-adam v0.9.7（B 档 · 本地 · 不出域）
+# AGENTS.md — ct-adam v0.9.9（B 档 · 输入涉密）
 
 > 本技能为 **B 档涉密技能**，按 ct-base/BASE.md §4 例外：**正文纯中文、不发布、不做双语 README**（仅中文 README_zh-CN.md）。对外发布技能的 AGENTS.md 英文正文规则在此不适用。
 
 ## 技能概述 / Overview
 
-`ct-adam`：将合规 SDTM 推导为分析就绪的 ADaM 数据集（ADSL/BDS/OCCDS/ADTTE），含基线、变化、分析标志等推导变量，全链路可追溯。本地执行，保密数据不出域。 / `ct-adam`: derives analysis-ready ADaM datasets from compliant SDTM locally; confidential data never leaves the machine.
+`ct-adam`：将合规 SDTM 推导为分析就绪的 ADaM 数据集（ADSL/BDS/OCCDS/ADTTE），含基线、变化、分析标志等推导变量，全链路可追溯。本地执行，保密数据不向不可控第三方外传。 / `ct-adam`: derives analysis-ready ADaM datasets from compliant SDTM locally; confidential data is not transferred to any uncontrollable third party.
 
 ---
 
@@ -34,15 +34,15 @@
 ### 5.5 能力脚本地图 / Script Map（SDD 三件套 + 派生脚本）
 - **主引擎**：`adam_build.py`（U2/U3 确定性推导）· `adrs_derive.py`（RECIST 1.1 肿瘤应答）· `adtte_derive.py`（U4 时间-事件，独立 CLI）· `xport_export.py`（U6 XPT v5/v8）。
 - **SDD 三件套**（人审 Spec / Pseudocode / Contract，不审代码）：`spec_drive.py`（声明式规格 + `--emit-pseudocode`，K1）· `pseudocode.py`（中间表示注册表，单一真源）· `rule_contract.py`（业务规则契约验收，K2）。
-- **路由与血缘**：`llm_fallback.py`（确定性优先 / LLM 受控兜底路由，K3）· `metadata_lineage.py`（变量级血缘图 + 变更影响传播，K4；本轮 P2-2 变量节点挂接 P21 规则索引）。
-- **质量门控与合规（I-1~I-4）**：`p21_check.py`（P0-1/P0-2 Pinnacle 21 校验 + Data Fitness Score）· `define_xml.py`（P1-1 Define-XML v2.1 导出）· `sdtm_preflight.py`（P1-2 SDTM 输入预检）· `study_report.py`（P1-3 研究级验收报告）· `build_rule_registry.py`（P2-1 统一规则注册表）· `refresh_p21_rules.py`（P3 规则库治理）。
+- **路由与血缘**：`llm_fallback.py`（确定性优先 / LLM 受控兜底路由，K3）· `metadata_lineage.py`（变量级血缘图 + 变更影响传播，K4；本轮 P2-2 变量节点挂接 主流校验工具 规则索引）。
+- **质量门控与合规（I-1~I-4）**：`p21_check.py`（P0-1/P0-2 主流校验工具 校验 + Data Fitness Score）· `define_xml.py`（P1-1 Define-XML v2.1 导出）· `sdtm_preflight.py`（P1-2 SDTM 输入预检）· `study_report.py`（P1-3 研究级验收报告）· `build_rule_registry.py`（P2-1 统一规则注册表）· 规则库治理脚本（P3，开发期工具，不随技能包发布）。
 - 版本历史单一真源：`CHANGELOG.md`（SKILL.md §11 只留指针与缺口清单）。
 
 ### 5.6 合规校验与 B 档纪律 / Compliance & B-tier Discipline
 
-- **Pinnacle 21 规则为本地静态只读快照**：`references/pinnacle21_validation_rules/*.json`（复制自 Pinnacle 21 / CDISC CORE，ADaM 456 / SDTM 566 / Define-XML 167 条），与运行时确定性引擎解耦，保证离线可跑、同输入同输出。
-- **CDISC CORE 仅开发期交叉验证**：`references/core_oracle_divergence.md` 登记与 CORE 的一致/分歧/未裁定三分区；CORE 未安装时框架测试自动 skip，**CORE 比对绝不进入运行时路径**（B 档零联网纪律）。
-- **诚实披露覆盖率**：P21 七类检查器中 T1（本地可判定：missing-entity / null-check / flag-domain / flag-consistency / duplicate / varname-format）已执行；T2–T3（label-length 等需外部元数据的）未执行，验收报告明确列出已执行/未执行，不藏覆盖率。
+- **主流校验工具 规则为本地静态只读快照**：`references/pinnacle21_validation_rules/*.json`（复制自 主流校验工具 / CDISC CORE，ADaM 456 / SDTM 566 / Define-XML 167 条），与运行时确定性引擎解耦，保证离线可跑、同输入同输出。
+- **CDISC CORE 仅开发期交叉验证**：与 CORE 的一致/分歧/未裁定三分区由维护方在开发期登记；CORE 未安装时框架测试自动 skip，**CORE 比对绝不进入运行时路径**（B 档不联网纪律）。
+- **诚实披露覆盖率**：主流校验工具 七类检查器中 T1（本地可判定：missing-entity / null-check / flag-domain / flag-consistency / duplicate / varname-format）已执行；T2–T3（label-length 等需外部元数据的）未执行，验收报告明确列出已执行/未执行，不藏覆盖率。
 
 ### 6. 版本基线 / Version Baseline
 - ADaMIG **v1.1 主用**（v1.3 已发布）；Define-XML **v2.1**（`def:Subclass` 区分 BDS / OCCDS）。

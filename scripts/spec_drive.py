@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-spec_drive.py -- ADaM 规格驱动（spec-driven）变量集与参数映射（本地·零联网）
+spec_drive.py -- ADaM 规格驱动（spec-driven）变量集与参数映射（本地·不联网）
 
 背景（缺口 E）：
   adam_build.py 的变量集硬编码于 ADSL_FIELDS / ADAE_FIELDS / _BDS_FIELDS /
@@ -51,7 +51,7 @@ spec_drive.py -- ADaM 规格驱动（spec-driven）变量集与参数映射（�
   # 生成规格模板
   python spec_drive.py --template out/spec_template.json
 
-纯标准库、零联网、零外部依赖。
+纯标准库、不联网、零外部依赖。
 """
 import argparse
 import csv
@@ -172,7 +172,22 @@ def validate_spec(spec):
     if not isinstance(spec, dict):
         return [f"规格顶层须为对象，实际为 {type(spec).__name__}"]
 
+    # meta（可选）：配置身份化字段（study_type / customer / spec_version）。
+    # 不参与数据集派生，仅用于 build_manifest.specConfig 与跨 study 重跑辨识。
+    if 'meta' in spec:
+        meta = spec['meta']
+        if not isinstance(meta, dict):
+            errors.append("meta 须为对象（{study_type, customer, spec_version}）")
+        else:
+            for k in ('study_type', 'customer'):
+                if k in meta and not isinstance(meta[k], str):
+                    errors.append(f"meta.{k} 须为字符串")
+            if 'spec_version' in meta and not isinstance(meta['spec_version'], str):
+                errors.append("meta.spec_version 须为字符串（建议语义化版本）")
+
     for ds, body in spec.items():
+        if str(ds).strip().upper() == 'META':
+            continue  # meta 非数据集，跳过数据集校验
         ds_u = str(ds).strip().upper()
         if ds_u not in KNOWN_DATASETS:
             errors.append(
@@ -405,7 +420,8 @@ def derive_from_spec(spec, sdtm_dir, out_dir=None):
 
     参数：
       spec      : {dataset: {fields, colmap, params}}，同 apply_spec 语义
-      sdtm_dir  : 含 sdtm_dm.csv（+ 可选 sdtm_ex/ae/lb/vs/rs.csv）的目录
+      sdtm_dir  : 含 sdtm_dm（+ 可选 sdtm_ex/ae/lb/vs/rs）的目录，
+                  支持 .csv/.txt/.xpt/.v8xpt/.sas7bdat（同名多格式 CSV 优先）
       out_dir   : 输出目录；None 时不写文件，仅返回结果 dict
 
     返回：{DATASET: (rows, fields)}，与 build_adsl / build_bds 的同构约定一致。
@@ -413,21 +429,22 @@ def derive_from_spec(spec, sdtm_dir, out_dir=None):
     from adam_build import (
         build_adsl, build_adae, _build_bds_domain, _adsl_index,
         ADSL_FIELDS, ADAE_FIELDS, ADLB_FIELDS, ADVS_FIELDS, ADRS_FIELDS,
-        LB_COLMAP, VS_COLMAP, RS_COLMAP, _read_csv, _write_csv,
+        LB_COLMAP, VS_COLMAP, RS_COLMAP, _read_dataset, _resolve_input, _write_csv,
     )
 
-    def _load(name):
-        p = os.path.join(sdtm_dir, name)
-        return _read_csv(p) if os.path.exists(p) else []
+    def _load(stem):
+        p = _resolve_input(sdtm_dir, stem)
+        return _read_dataset(p) if p else []
 
-    dm = _load('sdtm_dm.csv')
+    dm = _load('sdtm_dm')
     if not dm:
-        raise SpecError(f"未找到 SDTM DM 文件：{os.path.join(sdtm_dir, 'sdtm_dm.csv')}")
-    ex = _load('sdtm_ex.csv')
-    ae = _load('sdtm_ae.csv')
-    lb = _load('sdtm_lb.csv')
-    vs = _load('sdtm_vs.csv')
-    rs = _load('sdtm_rs.csv')
+        raise SpecError(f"未找到 SDTM DM 文件（支持 .csv/.txt/.xpt/.v8xpt/.sas7bdat）："
+                        f"{os.path.join(sdtm_dir, 'sdtm_dm')}")
+    ex = _load('sdtm_ex')
+    ae = _load('sdtm_ae')
+    lb = _load('sdtm_lb')
+    vs = _load('sdtm_vs')
+    rs = _load('sdtm_rs')
 
     adsl_rows, adsl_fields = build_adsl(dm, ex, ae)
     adsl_idx = _adsl_index(adsl_rows)
@@ -475,7 +492,7 @@ def derive_from_spec(spec, sdtm_dir, out_dir=None):
 
 def main():
     ap = argparse.ArgumentParser(
-        description="ct-adam 规格驱动（JSON/YAML spec → 变量集/列映射/参数映射，零联网）")
+        description="ct-adam 规格驱动（JSON/YAML spec → 变量集/列映射/参数映射，不联网）")
     ap.add_argument("--spec", help="规格文件（JSON 或 YAML）路径")
     ap.add_argument("--dataset", help="目标数据集，如 ADLB")
     ap.add_argument("--validate", action="store_true", help="校验规格文件后退出")
@@ -489,7 +506,11 @@ def main():
     ap.add_argument("--template", help="生成规格模板 JSON 到指定路径")
     ap.add_argument("--derive", action="store_true",
                     help="用规格驱动引擎端到端派生 ADaM（需 --sdtm；支持 JSON/YAML 规格）")
-    ap.add_argument("--sdtm", help="SDTM 目录（--derive 模式：含 sdtm_dm.csv 等）")
+    ap.add_argument("--sdtm", help="SDTM 目录（--derive 模式：含 sdtm_dm 等；"
+                                   "支持 .csv/.txt/.xpt/.v8xpt/.sas7bdat）")
+    ap.add_argument("--rerun", action="store_true",
+                    help="从 --out 的 build_manifest.json 读回 specConfig.path 作为规格文件，"
+                         "免重传 --spec；manifest/specConfig 缺失即报错退出，不静默回退")
     args = ap.parse_args()
 
     if args.template:
@@ -497,8 +518,27 @@ def main():
         print(f"[完成] 规格模板已写出：{write_spec_template(args.template)}")
         return
 
+    # --rerun：从 manifest.specConfig.path 还原规格路径（配置复用）
+    if getattr(args, "rerun", False):
+        mf_path = os.path.join(args.out or "out/adam", "build_manifest.json")
+        if not os.path.isfile(mf_path):
+            sys.exit(f"[rerun] 未找到 {mf_path}；无法还原规格路径。"
+                     "请先构建带 specConfig 的 manifest，或显式传 --spec。")
+        try:
+            with open(mf_path, encoding="utf-8") as _f:
+                _sc = json.load(_f).get("specConfig") or {}
+            _p = _sc.get("path")
+            if not _p:
+                raise ValueError("manifest.specConfig.path 缺失（上轮未用 spec 配置）")
+            args.spec = _p
+            print(f"[rerun] 从 manifest 还原 spec={_p} "
+                  f"study_type={_sc.get('study_type') or '-'} "
+                  f"customer={_sc.get('customer') or '-'}")
+        except (ValueError, KeyError, OSError) as e:
+            sys.exit(f"[rerun] manifest.specConfig 解析失败：{e!r}")
+
     if not args.spec:
-        ap.error("--spec 为必填（除非 --template）")
+        ap.error("--spec 为必填（除非 --template / --rerun）")
 
     try:
         spec = load_spec(args.spec)

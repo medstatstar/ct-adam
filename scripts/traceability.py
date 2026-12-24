@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-traceability.py -- ADaM 独立溯源汇总（ct-adam · B 档·本地·零联网）
+traceability.py -- ADaM 独立溯源汇总（ct-adam · B 档·本地·不联网）
 
 背景（缺口 D）：
   adam_build.py:657 derive_trace() 已把 {src_vars, rule_id, rule_label} 以 JSON
@@ -34,7 +34,7 @@ traceability.py -- ADaM 独立溯源汇总（ct-adam · B 档·本地·零联网
   # C) 只把 CSV 打到 stdout 预览
   python traceability.py --input-dir out --datasets ADLB --stdout
 
-纯标准库、零联网、零外部依赖。
+纯标准库、不联网、零外部依赖。
 """
 import argparse
 import csv
@@ -283,7 +283,7 @@ def load_datasets(input_dir, datasets):
 
 def main():
     ap = argparse.ArgumentParser(
-        description="ct-adam ADaM 独立溯源汇总（扫 TRACE 列 → CSV/JSON，零联网）")
+        description="ct-adam ADaM 独立溯源汇总（扫 TRACE 列 → CSV/JSON，不联网）")
     ap.add_argument("--input-dir", help="含 adam_<dataset>.csv 的目录")
     ap.add_argument("--files", nargs='*', default=[],
                     help="显式文件映射，格式 DATASET=path（可与 --input-dir 并存）")

@@ -2,8 +2,8 @@
 
 > 中文摘要：基线变量提取规则——受试者级数据中"哪个值算基线"的判定逻辑（ABLFL/窗口/并列处理），以及从已发表试验报告中提取基线特征的 10 字段结构化模式。
 >
-> **Adapted from**: `baseline-extraction-for-clinical-trials` — AIPOCH, MIT License
-> **Source**: https://github.com/aipoch/medical-research-skills
+> **Adapted from**: `baseline-extraction-for-clinical-trials` — 同类开源工具, MIT License
+> **Source**: 
 > **Migrated**: 2026-08-04 (into ct-adam)
 
 ---

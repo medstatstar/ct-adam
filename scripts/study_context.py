@@ -44,7 +44,7 @@ study_context.py -- 研究上下文准备：Protocol / SAP 语义分块 + 检索
   # 产出可被 spec_drive --derive 消费的候选规格参数（人工裁决后并入 spec）
   python scripts/study_context.py --docs protocol.md sap.md --emit-spec-params --out out/spec_candidates.json
 
-纯标准库、零联网、零外部依赖（与 ct-adam B 档红线一致）。
+纯标准库、不联网、零外部依赖（与 ct-adam B 档红线一致）。
 """
 import argparse
 import json

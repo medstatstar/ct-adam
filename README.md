@@ -6,23 +6,25 @@
   <img src="assets/icon.svg" width="240" height="240" alt="ct-adam logo"/>
 </div>
 
-> **Tier: B (confidential input · processed locally · no egress)** | Lifecycle stage: ⑤/⑥ Data management → Statistical analysis
+> **Tier B (confidential input)** | Lifecycle stage: ⑤/⑥ Data management → Statistical analysis
 
-Derives compliant **SDTM** into analysis-ready **ADaM** datasets (ADSL / BDS / OCCDS / ADTTE / ADRS), including derived variables such as baseline, change, and analysis flags, with full end-to-end traceability. A deterministic Python engine (zero dependencies) is the default; quality gates (Pinnacle 21-aligned validation, Data Fitness Score, Define-XML v2.1, study-level acceptance report) ship in the same package. **Runs entirely locally; confidential data never leaves the machine.**
+Derives compliant **SDTM** into analysis-ready **ADaM** datasets (ADSL / BDS / OCCDS / ADTTE / ADRS), including derived variables such as baseline, change, and analysis flags, with full end-to-end traceability. A deterministic Python engine (zero dependencies) is the default; quality gates (主流校验工具-aligned validation, Data Fitness Score, Define-XML v2.1, study-level acceptance report) ship in the same package. **Runs entirely locally; data is not transferred to any uncontrollable third party.**
 
 ---
 
 ## How to Use This Skill
 
-This is a **Tier B skill**: the skill package is **not publicly released** (only this document and whitelist files are public; for custom / on-prem deployment, please contact the author). The two usage modes below are therefore **the full-featured edition vs. the shared online edition**:
+You can choose either of the following modes:
 
-1. **Conversation prompts (full-featured)**: Load this skill in WorkBuddy or another AI agent and describe your needs in natural language; the skill performs the real derivation locally and reports results. All cases and capabilities described in this document are fully delivered through this mode.
-2. **Workbench UI (no installation required)**: Visit the ct-series unified web portal **https://ct.medstatstar.com** directly to use the publicly provided features in your browser. Execution paths per view:
-   - **Compliance validation**: paste the ADaM CSV → "Run validation" is executed by the **Coze engine** (seven structural checkers, 456 reference rules) → Data Fitness Score + grade + Reject gating; when the backend is unavailable or rate-limited, the page states the reason and retry wait — **no second set of results is produced** (single-engine caliber, ruled 2026-11-11);
-   - **Define-XML v2.1 generation and variable lineage / change-impact analysis**: completed offline in the browser, data never leaves your machine;
-   - **Derivation**: a conversation-request generator — the derivation itself is executed by the local full-featured edition (conversation prompts).
+1. **Web interface (recommended for most users)**: Open **https://ct.medstatstar.com** and start right away — no installation. The interface includes guidance and examples; all users share a daily free quota, and data is masked before it is sent to our own server for processing. Per view:
+   - **Compliance validation**: paste the ADaM CSV → "Run validation" is executed by the built-in validation engine (seven structural checkers, 456 reference rules) → Data Fitness Score + grade + Reject gating; when the backend is unavailable or rate-limited, the page states the reason and retry wait — **no second set of results is produced** (single-engine caliber);
+   - **Define-XML v2.1 generation and variable lineage / change-impact analysis**: completed offline in the browser, data is not transferred to any uncontrollable third party;
+   - **Derivation**: a conversation-request generator — the derivation itself is executed by the installed skill.
+2. **Installed skill (local)**: For advanced users who need the full derivation, quality-gate and compliance workflow embedded in their own systems. Source code and calling interfaces are provided; contact the author for custom or on-prem deployment.
 
-> ⚠️ **Confidentiality**: for studies with strictly confidential pharma data (trial data / protocols / CRFs), use the **local full-featured edition** first — inputs, specs and all artifacts stay on your machine and never leave the boundary. The Define / lineage views can be used offline in the browser; compliance validation requires a Coze endpoint (deploy the mirror locally to make it on-prem) and is recommended only for non-confidential or de-identified data.
+Not sure which one? Start with the web interface on one or two scenarios, then install the skill when you really need local integration.
+
+> ⚠️ **Confidentiality**: for studies with strictly confidential pharma data (trial data / protocols / CRFs), use the **installed skill** first — inputs, specs and all artifacts stay on your machine and are not transferred to any uncontrollable third party. The Define / lineage views can be used offline in the browser; compliance validation requires a connection to our own server and is recommended only for non-confidential or de-identified data.
 
 ---
 
@@ -30,7 +32,7 @@ This is a **Tier B skill**: the skill package is **not publicly released** (only
 
 The ct-\* family of clinical-trial skills covers needs across the entire clinical-trial lifecycle. ct-adam is built for three groups that need to **turn compliant SDTM into analysis-ready ADaM**:
 
-- **Statistical programmers and biostatisticians at pharmaceutical companies** — sponsors, CROs, and statistical programming / data management roles: SDTM → ADaM derivation, baseline/change/flag logic, P21-style validation, and submission export;
+- **Statistical programmers and biostatisticians at pharmaceutical companies** — sponsors, CROs, and statistical programming / data management roles: SDTM → ADaM derivation, baseline/change/flag logic, 主流校验工具-style validation, and submission export;
 - **Clinicians and medical reviewers who consume TFLs**: check how an analysis variable (e.g. `AVAL`, `TRTEMFL`, `CNSR`) was derived, and trace it back to its SDTM source;
 - **Medical students who want to learn clinical-trial data methodology in a structured way**: ADaMIG v1.1 dataset structures (ADSL / BDS / OCCDS), derivation conventions, and Define-XML v2.1 metadata.
 
@@ -66,13 +68,13 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 | Capability | Description | Try saying |
 |:---|:---|:---|
 | SDTM input preflight | Pre-derivation gate: missing domains, duplicate `--SEQ`, non-ISO dates, null requireds; Reject-level blocks the pipeline | "Preflight my SDTM input before deriving" |
-| Pinnacle 21-aligned validation | Bundled ADaM rule snapshot (456 rules, IDs `AD*`), three-market severity, Data Fitness Score A/B/C/D | "Validate the ADaM directory and tell me if it's submission-ready" |
+| 主流校验工具-aligned validation | Bundled ADaM rule snapshot (456 rules, IDs `AD*`), three-market severity, Data Fitness Score A/B/C/D | "Validate the ADaM directory and tell me if it's submission-ready" |
 | Multi-market severity | FDA / PMDA / NMPA severities for the same dataset; `all` applies the strictest | "Show FDA, PMDA and NMPA conclusions separately" |
 | CORE official-rule track (optional) | CDISC CORE engine run as an external second opinion; degrades gracefully when absent | "Also run the official CORE rules as a cross-check" |
 | Semantic assertion set | Record-level / variable-level / business-rule assertions (A01–A10 + CL-002/CL-003) plus value anchors | "Run the semantic assertions on my ADaM output" |
 | Reproducibility self-check | Re-run the derivation and diff cell-by-cell against existing output | "Prove to an auditor that re-runs are identical" |
-| Study-level acceptance report | Five-section report: dataset stats → contract verification → P21 findings → execution blockers, with three-way mismatch attribution | "Produce the study-level acceptance report" |
-| Pre-send commercial masking | On by default in the Validate view: term-list-driven masking of drug / sponsor / institution information before sending to Coze, findings mapped back to the original wording; privacy options (ID pseudonymization / date shift) off by default; project term files and paste-in both supported | "Validate my real data without sending the trial drug name out" |
+| Study-level acceptance report | Five-section report: dataset stats → contract verification → 主流校验工具 findings → execution blockers, with three-way mismatch attribution | "Produce the study-level acceptance report" |
+| Pre-send commercial masking | On by default in the Validate view: term-list-driven masking of drug / sponsor / institution information before sending to our own server, findings mapped back to the original wording; privacy options (ID pseudonymization / date shift) off by default; project term files and paste-in both supported | "Validate my real data without sending the trial drug name out" |
 
 ### ④ Traceability & lineage
 
@@ -80,7 +82,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 |:---|:---|:---|
 | Runtime trace columns | `SRCDOM`/`SRCSEQ` source pointers plus spec-driven `TRACE` columns in every BDS row | "I need every value traceable to its SDTM source" |
 | Traceability roll-up | Post-build `traceability.csv/json` — a regulator-readable per-variable evidence chain | "Give me a traceability summary for the whole build" |
-| Variable lineage graph | Static variable-level dependency graph SDTM source → ADaM variable → TFL, with P21 rule hooks | "Emit the lineage graph for the build" |
+| Variable lineage graph | Static variable-level dependency graph SDTM source → ADaM variable → TFL, with 主流校验工具 rule hooks | "Emit the lineage graph for the build" |
 | Upstream trace | Which SDTM columns feed a given ADaM variable | "Where does ADLB.CHG come from?" |
 | Change-impact propagation | Transitive closure: change a source column, list everything downstream that must be re-checked | "If I change LB.STRESN, what breaks?" |
 | Build manifest | Version-pin snapshot + composite fingerprint + datasets written per run | "I need an auditable build record" |
@@ -99,14 +101,14 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 | Deterministic-first boundary | Standard derivations always run on the deterministic engine; LLM/expert only as a controlled fallback, classified up front | "Does my custom endpoint need the LLM path?" |
 | AI-suggestion adjudication | AI drafts are recorded as mandatory-PENDING items; a human adjudicates — the AI never decides | "Turn the AI suggestions into an adjudication list" |
 | Business-rule contract | Reviewers validate declarative contracts (analysis-set domains, baseline uniqueness, first-occurrence uniqueness), not code | "Run the business-rule contract verification" |
-| Rule registry & refresh | Unified registry: P21 456 + internal 30 rules; snapshot refresh never touches the network unless explicitly allowed | "Refresh the P21 rule snapshot from the file I downloaded" |
+| Rule registry & refresh | Unified registry: 主流校验工具 456 + internal 30 rules; snapshot refresh never touches the network unless explicitly allowed | "Refresh the 主流校验工具 rule snapshot from the file I downloaded" |
 
 ### ⑦ Extensions
 
 | Capability | Description | Try saying |
 |:---|:---|:---|
 | TCM extension | Syndrome/treatment variables (`SYNDTYPE`, `SYNDSCORE`, `SYNDEFF`, `TMHIST`, `FORMULACD`, `SYNDCHG`) wired into Define-XML | "This is a TCM trial — syndrome and formula variables go into ADaM too" |
-| R / admiral engine (optional) | `admiral` and therapeutic-area extensions for specialist derivations; installs only on explicit request | "When should I use the admiral R engine instead?" |
+| R engine (optional) | Domain-specific R packages for specialist derivations; installs only on explicit request | "When should I use the R engine instead?" |
 
 ---
 
@@ -155,16 +157,16 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 **🖥️ Workbench:**
 > In the "Derivation" view, tick "BDS (ADLB/ADVS)" to generate the conversation request, then execute it in the conversation; baseline / change derivations for BDS datasets run automatically.
 
-### Case 4 · "Is it submission-ready?" — P21 validation & Data Fitness Score
+### Case 4 · "Is it submission-ready?" — 主流校验工具 validation & Data Fitness Score
 
 **You say:**
 > Validate my finished ADaM directory and tell me whether it's fit for submission.
 
 **Assistant replies (sketch):**
-> Pinnacle 21-aligned ADaM validation complete (456-rule local snapshot, FDA severity): score 92/100, grade B（小问题待清）— Reject 0 / Error 1 / Warning 6. The Error: ADAE row 214 TRTEMFL='N' but AOCCFL='Y' (a treatment-emergent occurrence flag inconsistency). Honest coverage note: rules executable from the bundled snapshot are scored; rules needing external dictionaries (MedDRA/WHODrug) or cross-file Define-XML metadata are disclosed as unexecuted, never silently passed. Grade A is "submission-ready", not "regulatory approval".
+> 主流校验工具-aligned ADaM validation complete (456-rule local snapshot, FDA severity): score 92/100, grade B（小问题待清）— Reject 0 / Error 1 / Warning 6. The Error: ADAE row 214 TRTEMFL='N' but AOCCFL='Y' (a treatment-emergent occurrence flag inconsistency). Honest coverage note: rules executable from the bundled snapshot are scored; rules needing external dictionaries (MedDRA/WHODrug) or cross-file Define-XML metadata are disclosed as unexecuted, never silently passed. Grade A is "submission-ready", not "regulatory approval".
 
 **🖥️ Workbench:**
-> "Validate" view → paste / upload the ADaM CSV → pick market → "Run validation"; executed by the Coze engine on the snapshot track (456 rules, seven checkers), returning the grade, severity breakdown, honest coverage disclosure and every finding. When the backend is unavailable or rate-limited, only the reason and retry wait are shown (single-engine caliber).
+> "Validate" view → paste / upload the ADaM CSV → pick market → "Run validation"; executed by the built-in validation engine on the snapshot track (456 rules, seven checkers), returning the grade, severity breakdown, honest coverage disclosure and every finding. When the backend is unavailable or rate-limited, only the reason and retry wait are shown (single-engine caliber).
 
 ### Case 5 · SDTM input preflight (gate before deriving)
 
@@ -175,7 +177,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > SDTM preflight complete: **blocked — exit code 1**. [Reject] required domain DM missing (sdtm_dm.csv not found); [Error] LB.SEQ duplicated within USUBJID+LBSEQ (3 rows); [Warning] 2 AESTDTC values not ISO 8601 ('2026-13-01'). Derivation not attempted — fixing upstream is cheaper than diagnosing garbage-in downstream. Re-run preflight after fixing; exit code 0 unblocks the build.
 
 **🖥️ Workbench:**
-> The SDTM preflight is a local full-featured CLI capability (`sdtm_preflight.py`); Reject-level findings block the pipeline by design. The equivalent gate on the web appears as the preflight hints and pre-derivation gating of the "Validate" view.
+> The SDTM preflight is a installed-skill CLI capability (`sdtm_preflight.py`); Reject-level findings block the pipeline by design. The equivalent gate on the web appears as the preflight hints and pre-derivation gating of the "Validate" view.
 
 ## ★★ Advanced usage
 
@@ -199,7 +201,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > adam_adtte.csv derived (PARAMCD=PFS, PARAM="Progression-Free Survival"): STARTDT from randomization, ADT = first PD date (RSSTAT=PD) or the censor date, EVENT=1 on PD / CNSR=0, otherwise censored (CNSR=1) at the last evaluable assessment before the cut. Review rule applied: an event code hit wins over any censor date. OS variant uses DS with DEATH the same way.
 
 **🖥️ Workbench:**
-> In the "Derivation" view, tick ADTTE to generate the conversation request (state the event domain / event codes / censor date in the conversation). For custom endpoints use the local full-featured edition.
+> In the "Derivation" view, tick ADTTE to generate the conversation request (state the event domain / event codes / censor date in the conversation). For custom endpoints use the installed skill.
 
 ### Case 8 · ADRS tumour response (RECIST 1.1)
 
@@ -221,7 +223,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > Spec loaded (adam_spec.yaml): `fields` whitelists output variables per dataset, `colmap` adapts your EDC/source column aliases, `params` whitelists PARAMCDs. Validation passed (0 errors) → derived end-to-end from the spec, output projected exactly to the declared variable lists. JSON specs work too; YAML parsing falls back to a built-in zero-dependency parser when PyYAML is absent. Your spec is now the auditable source of truth — changes are spec diffs, not code diffs.
 
 **🖥️ Workbench:**
-> Spec-driven runs and custom colmaps are configured in the local full-featured edition; the web "Derivation" view generates conversation requests for the standard derivation set.
+> Spec-driven runs and custom colmaps are configured in the installed skill; the web "Derivation" view generates conversation requests for the standard derivation set.
 
 ### Case 10 · Variable lineage & change-impact analysis
 
@@ -229,7 +231,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > If I change how LB.STRESN handles unit conversion, which ADaM variables and outputs are affected?
 
 **Assistant replies (sketch):**
-> Change-impact analysis (transitive closure over the lineage graph): LB.STRESN → ADLB.AVAL → ADLB.BASE → ADLB.CHG → ADLB.PCHG → ADLB.TRACE, plus 5 downstream TFLs. Every affected variable node lists its attached P21 rule indices. The reverse question is supported too — ask “what feeds ADLB.CHG?” and it shows exactly which SDTM columns and intermediate variables feed it. Use this before touching a derivation — the blast radius is computed, not guessed.
+> Change-impact analysis (transitive closure over the lineage graph): LB.STRESN → ADLB.AVAL → ADLB.BASE → ADLB.CHG → ADLB.PCHG → ADLB.TRACE, plus 5 downstream TFLs. Every affected variable node lists its attached 主流校验工具 rule indices. The reverse question is supported too — ask “what feeds ADLB.CHG?” and it shows exactly which SDTM columns and intermediate variables feed it. Use this before touching a derivation — the blast radius is computed, not guessed.
 
 **🖥️ Workbench:**
 > "Lineage" view → pick a variable or dataset → upstream trace / downstream impact; each node carries its compliance-rule hooks.
@@ -240,10 +242,10 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > Produce an acceptance report a reviewer can read — and when something mismatches, tell me *why*.
 
 **Assistant replies (sketch):**
-> Five-section report generated: ① dataset statistics (5 datasets, rows, variables) → ② business-contract verification → ③ P21 findings with severity → ④ execution blockers (Reject-level open items gate submission readiness). Every residual mismatch is attributed to one of three causes — spec ambiguity (returned to the spec author with its spec location), engine defect (with a reproduction path), or data problem (source SDTM quality) — no bare mismatch rates; averages are never used to hide a bimodal failure concentrated in one domain.
+> Five-section report generated: ① dataset statistics (5 datasets, rows, variables) → ② business-contract verification → ③ 主流校验工具 findings with severity → ④ execution blockers (Reject-level open items gate submission readiness). Every residual mismatch is attributed to one of three causes — spec ambiguity (returned to the spec author with its spec location), engine defect (with a reproduction path), or data problem (source SDTM quality) — no bare mismatch rates; averages are never used to hide a bimodal failure concentrated in one domain.
 
 **🖥️ Workbench:**
-> The five-section acceptance report is available in the local full-featured edition; the web "Validate" view covers its rule-hit and execution-gate sections, and the exported report file contains all five sections.
+> The five-section acceptance report is available in the installed skill; the web "Validate" view covers its rule-hit and execution-gate sections, and the exported report file contains all five sections.
 
 ### Case 12 · Multi-market validation severity (FDA / PMDA / NMPA)
 
@@ -264,10 +266,10 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > Wire the whole delivery as a gated pipeline: preflight → derive → validate → export → report, failing fast on Reject-level findings.
 
 **Assistant replies (sketch):**
-> Pipeline assembled as five gates: ① SDTM preflight → ② ADaM derive + validate (per market) → ③ Define-XML export + validate → ④ study-level acceptance report → ⑤ traceability roll-up. Each gate is **exit-code driven**: while Reject-level P21 findings remain, validation fails and the run stops before defective data can ship. XPT export slots in after gate ②.
+> Pipeline assembled as five gates: ① SDTM preflight → ② ADaM derive + validate (per market) → ③ Define-XML export + validate → ④ study-level acceptance report → ⑤ traceability roll-up. Each gate is **exit-code driven**: while Reject-level 主流校验工具 findings remain, validation fails and the run stops before defective data can ship. XPT export slots in after gate ②.
 
 **🖥️ Workbench:**
-> The web portal exposes each step as its own view; the full gated pipeline is a local full-featured edition workflow.
+> The web portal exposes each step as its own view; the full gated pipeline is an installed-skill workflow.
 
 ### Case 14 · Reproducibility self-check (and the read-answer leak guard)
 
@@ -278,7 +280,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > Repro-check executed: the engine re-derived from the SDTM inputs and diffed cell-by-cell against the existing adam_\*.csv — 0 differences, byte-identical output (deterministic engine, zero random sources). One guard worth knowing: the derivation input directory must never equal the output directory — using shipped results as derivation input is a "reading the answer" leak, and the build refuses it outright (the output dir is used only as a read-only comparison baseline).
 
 **🖥️ Workbench:**
-> Repro-check runs in the local full-featured edition; the report is written to the output location you choose.
+> Repro-check runs in the installed skill; the report is written to the output location you choose.
 
 ### Case 15 · Semantic assertion set with value anchors
 
@@ -289,7 +291,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > Assertion suite executed on ADSL/ADAE/ADVS: record-level A01, variable-level A02, business-rule A03–A10 (ABLFL uniqueness, BASE constancy, CHG blank at baseline, PCHG divide-by-zero protection, TRTEMFL logic, first-occurrence uniqueness), plus the AI-201 appendix-B pair: CL-002 (CHG non-null ⇒ BASE non-null, CRIT) and CL-003 (AOCCFL='Y' ⇒ TRTEMFL='Y', CRIT). Anchors: `ADSL.rows==254` passed; `ADVS.mean(AVAL)==70.5:tol=0.01` passed. Failures name row, subject and expected-vs-actual.
 
 **🖥️ Workbench:**
-> Assertions run in the local full-featured edition; assertion findings are folded into the five-section acceptance report (a local-edition artifact).
+> Assertions run in the installed skill; assertion findings are folded into the five-section acceptance report (an installed-skill artifact).
 
 ### Case 16 · Pseudocode IR + business-rule contract (review the spec, not the code)
 
@@ -305,7 +307,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > Reviewers sign off on the spec and the contract; the code is an implementation detail that cannot silently diverge from what was approved.
 
 **🖥️ Workbench:**
-> Both artifacts are generated in the local full-featured edition; the pseudocode Markdown lands in the output folder you choose.
+> Both artifacts are generated in the installed skill; the pseudocode Markdown lands in the output folder you choose.
 
 ### Case 17 · Full traceability & audit trail
 
@@ -313,10 +315,10 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > I need the whole build auditable: which source produced each value, which rules applied, which versions were pinned.
 
 **Assistant replies (sketch):**
-> Traceability package assembled: per-row SRCDOM/SRCSEQ pointers and spec-driven TRACE columns inside the datasets; a post-build traceability roll-up (ADaM variable → SDTM source evidence chain, coverage reconciled against the spec at 100%); the variable-lineage graph with P21 rule hooks per node; and build_manifest.json pinning engine version, ADaMIG version pin, spec version and generation time — the audit-trail equivalent. Together with the repro-check (Case 14) this satisfies the ALCOA+ expectations reviewers ask about.
+> Traceability package assembled: per-row SRCDOM/SRCSEQ pointers and spec-driven TRACE columns inside the datasets; a post-build traceability roll-up (ADaM variable → SDTM source evidence chain, coverage reconciled against the spec at 100%); the variable-lineage graph with 主流校验工具 rule hooks per node; and build_manifest.json pinning engine version, ADaMIG version pin, spec version and generation time — the audit-trail equivalent. Together with the repro-check (Case 14) this satisfies the ALCOA+ expectations reviewers ask about.
 
 **🖥️ Workbench:**
-> "Lineage" view covers the graph; traceability roll-up and build manifest bundle with the local edition's artifacts.
+> "Lineage" view covers the graph; traceability roll-up and build manifest bundle with the installed skill's artifacts.
 
 ### Case 18 · Spec-readiness gate (don't derive from an incomplete spec)
 
@@ -327,7 +329,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > Readiness gate executed (six items): 派生规则显式 ✓ / SDTM 源变量指明 ✓ / 边界情况有文档 ✗ / 变量元数据 ✗ / 人群 flag 逻辑 ✓ / 访视·时间定义 ✓ → **score 4/6, derivation refused (exit 2)**. Missing items listed with what to add: document boundary handling (LOCF? windowing?) in `notes`, and declare variable metadata. Fill the gaps and re-run — the gate exists so ambiguities are caught at spec time, not discovered as wrong data at review time.
 
 **🖥️ Workbench:**
-> The gate runs in the local full-featured edition (`spec_drive`); a rejected spec never reaches the derivation engine.
+> The gate runs in the installed skill (`spec_drive`); a rejected spec never reaches the derivation engine.
 
 ### Case 19 · AI-suggestion adjudication & the deterministic-first boundary
 
@@ -341,7 +343,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > 2. **Adjudication list** — the AI's draft suggestion is recorded with a mandatory PENDING status, its basis cited (ADaMIG clause + rule-registry ID), and waits for a human decision (approve / reject / amend). The AI produces, a human disposes — draft suggestions never enter the build unadjudicated.
 
 **🖥️ Workbench:**
-> Both run in the local full-featured edition; adjudication history is a JSON you can attach to the study file.
+> Both run in the installed skill; adjudication history is a JSON you can attach to the study file.
 
 ### Case 20 · TCM extension (syndrome & formula variables)
 
@@ -352,7 +354,7 @@ Grouped by usage scenario; every row includes a phrase you can **copy verbatim**
 > TCM spec loaded: SYNDTYPE (syndrome type), SYNDSCORE (syndrome score), SYNDEFF (syndrome efficacy), SYNDCHG (score change), TMHIST (TM history), FORMULACD (formula code) added to the derivation and wired into Define-XML so reviewers see the extension metadata. Variable definitions follow the TCM variable dictionary that ships with the skill.
 
 **🖥️ Workbench:**
-> TCM variables are configured through the spec file in the local full-featured edition; the web "Define" view reflects them on export.
+> TCM variables are configured through the spec file in the installed skill; the web "Define" view reflects them on export.
 
 ---
 
@@ -372,7 +374,7 @@ A: Yes — they run the same code path, so row and subject counts are identical;
 
 **Q: Python or R — which engine runs?**
 
-A: The deterministic Python engine is the default and covers all standard derivations (zero dependencies, regression-tested). The R/admiral engine is an optional enhancement for specialist therapeutic-area derivations; it never installs anything unless you explicitly ask for it, and even then only from a local CRAN mirror.
+A: The deterministic Python engine is the default and covers all standard derivations (zero dependencies, regression-tested). The optional R engine is an enhancement for specialist therapeutic-area derivations; it never installs anything unless you explicitly ask for it, and even then only from a local CRAN mirror.
 
 **Q: Which ADaM class fits my dataset — ADSL, BDS or OCCDS?**
 
@@ -380,7 +382,7 @@ A: ADSL is one row per subject. BDS (ADLB / ADVS / ADEG) is one row per paramete
 
 **Q: Does a passing validation mean it's regulator-approved?**
 
-A: No — and the skill says so. The validator runs a Pinnacle 21-aligned rule *implementation*, not the CDISC standard itself; executed vs. unexecuted rules are disclosed in every report, and known divergences against the CDISC CORE oracle are logged and shipped with the report package. Grade A means "submission-ready for your internal review", never a substitute for QA and statistical-programming review.
+A: No — and the skill says so. The validator runs a 主流校验工具-aligned rule *implementation*, not the CDISC standard itself; executed vs. unexecuted rules are disclosed in every report, and known divergences against the CDISC CORE oracle are logged and shipped with the report package. Grade A means "submission-ready for your internal review", never a substitute for QA and statistical-programming review.
 
 **Q: Is the output Chinese in a Chinese environment?**
 
@@ -388,7 +390,7 @@ A: The conversation language follows your question. Dataset variable names and d
 
 **Q: What if my data must stay confidential?**
 
-A: Use the **local full-featured edition** — zero network by default; SDTM inputs, specs and all artifacts stay on your machine. The web workbench sends uploads to the server for processing and shares a daily free quota — evaluate and control the risk yourself.
+A: Use the **installed skill** — no network calls by default; SDTM inputs, specs and all artifacts stay on your machine. The web workbench sends uploads to our own managed server for processing and shares a daily free quota — no per-case risk assessment needed.
 
 **Q: When do I actually need the LLM path?**
 
@@ -396,7 +398,7 @@ A: Only for what the deterministic engine can't cover: novel study-specific deri
 
 **Q: Once derivation finishes, how do I get the files?**
 
-A: Local edition: artifacts are written to your output directory (datasets, traceability, build manifest, reports). Web edition: the results panel *is* the artifact list — use the download action to fetch them.
+A: Installed skill: artifacts are written to your output directory (datasets, traceability, build manifest, reports). Web interface: the results panel *is* the artifact list — use the download action to fetch them.
 
 ---
 
@@ -410,10 +412,10 @@ A: Local edition: artifacts are written to your output directory (datasets, trac
 | `build_manifest.json` | Build manifest: version-pin snapshot + composite fingerprint + datasets written |
 | `p21.json` / `p21.md` | Compliance report (grade + Data Fitness Score + honest coverage statement) |
 | `define.xml` | Define-XML v2.1 (ADaM subset: `def:Class`, ADaM→SDTM traceability metadata) |
-| `lineage.json` / `lineage.md` | Variable-level lineage graph with P21 rule hooks (upstream trace / impact ready) |
+| `lineage.json` / `lineage.md` | Variable-level lineage graph with 主流校验工具 rule hooks (upstream trace / impact ready) |
 | Study acceptance report | Five-section report + execution blockers + three-way mismatch attribution |
 | Preflight result | SDTM input gate (Reject-level blocks the pipeline, exit 1) |
-| `rule_registry.json` | Unified rule registry (P21 456 + internal 30) |
+| `rule_registry.json` | Unified rule registry (主流校验工具 456 + internal 30) |
 | CORE report | CDISC CORE external validation findings (optional track) |
 | Pseudocode IR | Derivation logic compiled to auditable JSON/Markdown |
 | Adjudication list | AI-draft suggestions with mandatory-PENDING human decisions |
@@ -421,13 +423,13 @@ A: Local edition: artifacts are written to your output directory (datasets, trac
 
 ---
 
-## Boundary with `ct-sdtm` (why the P21 & Define-XML checks live in this skill)
+## Boundary with `ct-sdtm` (why the 主流校验工具 & Define-XML checks live in this skill)
 
 ct-adam consumes *compliant SDTM* and produces *analysis-ready ADaM*; `ct-sdtm` does the upstream standardization (raw → SDTM). The two skills reuse **module names** for two quality checks, but the scope is deliberately disjoint — there is no functional duplication:
 
 | Module | `ct-sdtm` | `ct-adam` |
 |---|---|---|
-| Pinnacle 21 validation | `p21_check.py` over **SDTM.json** (rule IDs `SD*`/`CT*`/`DD*`, SDTMIG) | `p21_check.py` over **ADaM.json** (rule IDs `AD*`, ADaMIG) |
+| 主流校验工具 validation | `p21_check.py` over **SDTM.json** (rule IDs `SD*`/`CT*`/`DD*`, SDTMIG) | `p21_check.py` over **ADaM.json** (rule IDs `AD*`, ADaMIG) |
 | Define-XML | `define_xml_kit.py` — shared **ct-base** asset, generates SDTM datasets | `define_xml.py` — **ADaM datasets only** (`def:Class` ADSL/BDS/OCCDS + ADaM→SDTM traceability) |
 
 ---
@@ -435,17 +437,17 @@ ct-adam consumes *compliant SDTM* and produces *analysis-ready ADaM*; `ct-sdtm` 
 ## Security Model (Tier B, highest priority)
 
 - **Local processing**: SDTM inputs, specs and all artifacts stay on your machine; no reading of private user files without explicit authorization.
-- **Single-engine architecture (ruled 2026-11-11)**: no duplicate local engine and no in-browser fallback checker — the outbound Coze endpoint is already security-assured (TLS + token auth + private deployment); for future private / on-prem deployment, simply deploy the unified Coze mirror locally (same-shaped endpoints) to get the same offline capability; the validation view shows only the reason and retry wait when the backend is unavailable or rate-limited.
-- **Zero network**: `network: none` by default; the P21 rule snapshot is bundled locally and never fetched online. The LLM/expert fallback never initiates external calls — confidential data never crosses the boundary.
+- **Single-engine architecture**: no duplicate local engine and no in-browser fallback checker — the outbound endpoint is already security-assured (TLS + token auth + private deployment); for private / on-prem deployment the same service can be hosted locally behind the same interface to get equivalent offline capability; the validation view shows only the reason and retry wait when the backend is unavailable or rate-limited.
+- **Local rule library**: `network: none` by default; the 主流校验工具 rule snapshot is bundled locally and never fetched online. The LLM/expert fallback never initiates external calls — confidential data is not transferred to any uncontrollable third party.
 - **Input validation**: all file paths pass whitelist validation; output de-identification eliminates injection / RCE.
 - **Workbench backend hardening**: `ct-adam-proxy.py` bind address is overridable via `CT_PROXY_HOST`, static serving goes through an extension allowlist plus directory anchoring, and security response headers (`nosniff` / frame-deny / CSP) are issued uniformly.
 - **R installs are opt-in**: the skill only shows you the install command by default; actual installation happens only when you explicitly ask for it, from a local CRAN mirror.
 
 ## Tier-B Red Line & Mandatory Outbound Masking (permanent ruling, 2026-11-12)
 
-- **Never relaxed**: the Tier-B red line is permanent; this skill package is **never published** (no GitHub / SkillHub / ClawHub package) and is delivered solely through the workbench application UI.
+- **Red line never relaxed**: the Tier-B data red line is permanent and is not loosened by any delivery form.
 - **Mandatory masking module**: every workbench ships with the `wb-deid-gate.js` outbound gate; all outbound requests carrying uploaded documents are masked before leaving the device, and requests are **blocked fail-closed** when the term list is not ready - plaintext never egresses.
-- **Outbound definition**: same-origin requests on local `127.0.0.1` are not outbound; cross-origin calls, Coze / private mirror endpoints and non-local same-origin `/api/*` in an online deployment are. Publishing a skill package and publishing a workbench app are different things: the former is forbidden, the latter must satisfy the gate.
+- **Outbound definition**: same-origin requests on local `127.0.0.1` are not outbound; cross-origin calls, external compute endpoints, private mirrors and non-local same-origin `/api/*` in an online deployment are.
 - **Config & verification**: the workbench declares its compliance profile (Tier B, masking gate required, package publishing forbidden); static checks plus three end-to-end browser paths guard it. Implementation references stay in the skill's own documents.
 
 ## Workbench & Cross-Skill Coordination (synced 2026-11-12)
@@ -453,20 +455,19 @@ ct-adam consumes *compliant SDTM* and produces *analysis-ready ADaM*; `ct-sdtm` 
 - **Thin links to the migration hub**: ct-sas2r is the SAS-to-R migration hub with thin hooks into five leaf skills (ct-sdtm / ct-adam / ct-tlf / ct-analysis / ct-submission). The shared thin-link assets and their generated manifest keep each workbench limited to SAS-origin detection, an entry hint and a deep link back to the hub; equivalence and evidence stay on the hub side.
 - **Rule allocation (three-skill governance)**: SDTM single-domain IG semantics and CDISC CORE checks live in ct-sdtm; ADaM derivation contracts in ct-adam; SDTM cross-domain consistency (DC.1xx) and generic data quality (DC.2xx) in ct-datacheck. All three workbenches state the split explicitly to avoid duplicate rule implementations.
 - **Commercial de-identification**: the project term list is managed once in the ct-datacheck workbench (ct-ctx key `deid:terms`) and shared by all three; study drug, sponsor/company, site and protocol code are masked before upload and findings are mapped back automatically. The personal-privacy layer (subject pseudonymization, date shift) is off by default.
-- **Language contract**: switching language dispatches `wb:langchange` so the thin-link bar re-renders (§24.4 / C11; `LANG-EVENT` static check).
 - **This workbench**: `crossSkill.role=leaf` (domain=ADaM); the validation view consumes the shared term list read-only and maps findings back via `remapRows`.
 
 ## Data & Privacy
 
 | Usage mode | Where data goes | Notes |
 |:---|:---|:---|
-| Local full-featured edition (conversation prompts) | **No egress** | SDTM inputs, specs, and all artifacts are processed locally; zero network by default; rule snapshot bundled locally |
-| Workbench offline views (Define / lineage) | **Never leaves your machine** | Define-XML generation and lineage / change-impact analysis run offline in the browser |
-| Workbench compliance validation | **Sent to the privately deployed Coze server** | The seven structural checkers (456 reference rules) run on the Coze engine; TLS + token authenticated; when unavailable or rate-limited, only a notice is shown — no second set of results (single-engine caliber) |
+| Installed skill (local) | **No transfer to any uncontrollable third party** | SDTM inputs, specs, and all artifacts are processed locally; no network calls by default; rule snapshot bundled locally |
+| Workbench offline views (Define / lineage) | **No transfer to any uncontrollable third party** | Define-XML generation and lineage / change-impact analysis run offline in the browser |
+| Workbench compliance validation | **Sent to our own server** | The seven structural checkers (456 reference rules) run on the built-in validation engine; TLS + token authenticated; when unavailable or rate-limited, only a notice is shown — no second set of results (single-engine caliber) |
 
 ---
 
-**Version**: v0.9.7 | **License**: MIT | **Authors**: medstatstar, phoe-zip
+**Version**: v0.9.9 | **License**: MIT | **Authors**: medstatstar, phoe-zip
 
 For feature requests, bug reports, or other feedback, please contact the author directly at medstatstar@gmail.com (Wintone Zhang / 张文彤).
 
@@ -477,5 +478,4 @@ For feature requests, bug reports, or other feedback, please contact the author 
 > The CT series consists of 20+ skills, organized into **two tiers — A and B** — by "whether the input contains confidential information", providing full coverage of the new-drug clinical trial lifecycle.
 >
 > - **Tier A (non-confidential input)**: the input is ordinary data and involves no confidential information. Tier A skills can run after local installation or be used via the Web interface, and all Tier A skills are published openly on GitHub.
-> - **Tier B (confidential input)**: the input contains clinical-trial data / protocols / CRFs that pharma sponsors must keep strictly confidential. Tier B skills can either be installed and processed locally (data never leaves your domain) or be used via the Web interface with no installation required (data is de-identified before upload), but Tier B skills themselves are not published openly. For custom / on-prem deployment needs, contact the author.
-
+> - **Tier B (confidential input)**: requires input of clinical-trial data / protocols / CRFs and other information that pharma sponsors must keep strictly confidential. All of these skills use a front-end + back-end service architecture and are mainly used via the Web with no installation required (data is mandatorily masked before being sent to cloud services for processing); local deployment keeps the entire workflow inside the enterprise boundary, but Tier B skills are not publicly released by default. For custom / on-prem deployment, please contact the author.

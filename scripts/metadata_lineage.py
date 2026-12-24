@@ -29,7 +29,7 @@ metadata_lineage.py -- ADaM 元数据血缘 + 变更影响传播（K4，源自 P
   与 [D] 的关系：TRACE 列是「运行时逐行溯源」；本血缘图是「静态、可计算的变量级
   依赖网络」，二者互补——TRACE 回答「这一行怎么来的」，本图回答「改 X 会影响谁」。
 
-  纯标准库（可选 PyYAML 仅用于读取 spec 解析 colmap 别名）；零联网、零外部依赖
+  纯标准库（可选 PyYAML 仅用于读取 spec 解析 colmap 别名）；不联网、零外部依赖
   （与 ct-adam B 档红线一致）。
 """
 
@@ -621,7 +621,7 @@ def build_snapshot():
 
 def append_txn_log(log_path, action, snapshot=None, note=None):
     """append-only 事务日志（对齐 AI-278 versioning infrastructure：
-    timestamped transaction logs + history snapshots；本地文件形态，零联网）。"""
+    timestamped transaction logs + history snapshots；本地文件形态，不联网）。"""
     rec = {
         "ts": datetime.datetime.now().isoformat(timespec="seconds"),
         "action": action,
@@ -812,11 +812,18 @@ def main():
                     help="两次快照比对 → 变更影响报告 + 待办清单（离线 Detection/Notification）")
     ap.add_argument("--fail-on-change", action="store_true",
                     help="比对发现变更时退出码 2（CI 门禁用）")
+    ap.add_argument("--audit", metavar="AUDIT_TRAIL_JSON",
+                    help="可选：ct-datacheck 的 audit_trail.json（B 档本地产物）。"
+                         "读取其中 lineageDigest 写入 diff 报告的 dataQualityAudit 字段，"
+                         "供「数据变→哪些 DC 规则需重跑」人工交叉查看；不携真实值、不联网")
     ap.add_argument("--tfl-consumers", metavar="BUNDLE",
                     help="加载 ct-tlf 产出的 lineage bundle（真实 TFL 消费清单），"
                          "覆盖内置静态表 ADAM_TFL_CONSUMERS；契约见 ct-base lineage_contract.md")
     ap.add_argument("--tfl-lenient", action="store_true",
                     help="bundle schema 不符时仅告警不报错")
+    ap.add_argument("--tfl-template-map", metavar="JSON",
+                    help="可选：非标准参数名→标准 TFL 模板的只读映射（契约 §3.1）。"
+                         "仅声明槽位，不修改 ADaM 数据集；随 --emit 写入 bundle")
     ap.add_argument("--out", help="导出路径；以 .md 结尾输出 Markdown")
     args = ap.parse_args()
 
@@ -854,6 +861,24 @@ def main():
                                old.get("snapshot_id"), new.get("snapshot_id"),
                                diff["summary"]["changed"]))
         out_obj = diff
+        # C2：可选交叉引用 ct-datacheck 的 audit_trail.json（仅 digest，不携真实值）
+        if getattr(args, "audit", None):
+            try:
+                with open(args.audit, encoding="utf-8") as fh:
+                    _events = json.load(fh)
+                _digests = [e.get("lineageDigest") for e in _events
+                            if isinstance(e, dict) and e.get("lineageDigest")]
+                out_obj = dict(diff)
+                out_obj["dataQualityAudit"] = {
+                    "source": os.path.basename(args.audit),
+                    "lineageDigests": _digests,
+                    "note": "与 ct-datacheck lineage.json 的 lineageDigest 交叉查看；"
+                            "仅元数据摘要，不含受试者真实值。需重跑的 DC 规则由人工对照判定。",
+                }
+                print("[血缘] 已挂载 %d 条 dataQualityAudit digest（仅元数据）" % len(_digests))
+            except (OSError, ValueError) as e:
+                print("[错误] audit_trail.json 读取失败：%r" % e)
+                sys.exit(2)
         _writelines(render_diff_md(diff))
         if args.out:
             if args.out.endswith(".md"):
@@ -909,6 +934,20 @@ def main():
         # 默认：emit 血缘（含 P2-2 P21 规则索引）
         lineage = emit_lineage()
         out_obj = lineage
+        # B5：可选 tfl_template_map（只读映射，不改源数据）
+        if getattr(args, "tfl_template_map", None):
+            try:
+                with open(args.tfl_template_map, encoding="utf-8") as _f:
+                    _map = json.load(_f)
+                _entries = _map.get("tfl_template_map", _map) if isinstance(_map, dict) else _map
+                if not isinstance(_entries, list):
+                    raise ValueError("tfl_template_map 须为数组或含该键的对象")
+                out_obj = dict(lineage)
+                out_obj["tfl_template_map"] = _entries
+                print(f"[血缘] 已挂载 tfl_template_map {len(_entries)} 条（只读映射，不改数据集）")
+            except (OSError, ValueError) as e:
+                print(f"[错误] tfl_template_map 加载失败：{e!r}")
+                sys.exit(2)
         _writelines(render_markdown(lineage))
 
     if args.out:

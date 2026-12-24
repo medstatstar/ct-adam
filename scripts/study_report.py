@@ -4,7 +4,7 @@
 study_report.py — 研究级验收报告（四段式，P1-3）
 
 设计纪律（对齐 ct-adam SKILL.md §2/§8 与方案 5.5）：
-- 纯标准库、零联网、确定性可复现（B 档本地涉密技能）。
+- 纯标准库、不联网、确定性可复现（B 档本地涉密技能）。
 - 把「推导 + 校验 + 评分」收敛为一份人读验收报告，面向统计师/QA，替代裸 JSON。
   四段式（演进自 tcm-ct-biostatistician 的 QC 清单并与既有资产合并）：
     ① 数据集核查 ② 变量核查（复用 rule_contract 业务契约） ③ 规则核查（P21 机构级）
@@ -48,7 +48,16 @@ def compute_ds_stats(datasets):
     return stats
 
 
-def render(datasets, ds_stats, var_md, findings, coverage, score_info, meta):
+def render(datasets, ds_stats, var_md, findings, coverage, score_info, meta,
+           review_map=None):
+    """渲染研究级验收报告。
+
+    review_map（可选，段落级人审状态）：{section_id: {origin, review}}
+      - origin: {generator, model, prompt_digest}——AI 生成溯源
+      - review: {status, reviewer, decidedAt}——人审闸门（PENDING 阻断定稿）
+    不传时行为完全向后兼容（无「来源与确认」段）。
+    """
+    review_map = review_map or {}
     score, grade, grade_label, by_sev, _ = score_info
     attr_md = classify_mismatches(findings)
     L = []
@@ -115,7 +124,34 @@ def render(datasets, ds_stats, var_md, findings, coverage, score_info, meta):
     L.append("")
     L.append(attr_md)
     L.append("")
-    L.append(f"*本报告由 ct-adam 本地生成（B 档·不出域）。P21 规则口径为 Certara 对 CDISC 标准的实现，"
+
+    # ⑥ 段落级来源与人审确认（可选，B4）：未裁决段阻断定稿
+    if review_map:
+        L.append("## ⑦ 段落级来源与人审确认")
+        L.append("")
+        L.append("| 段落 | 生成来源 | 人审状态 | 确认人 |")
+        L.append("|---|---|---|---|")
+        pending = []
+        for sec_id in sorted(review_map):
+            rv = review_map[sec_id]
+            origin = rv.get("origin") or {}
+            review = rv.get("review") or {}
+            status = review.get("status", "PENDING")
+            if status != "APPROVED":
+                pending.append(sec_id)
+            gen = origin.get("generator") or "-"
+            if origin.get("model"):
+                gen += f" / {origin['model']}"
+            L.append(f"| {sec_id} | {gen} | {status} | {review.get('reviewer') or '-'} |")
+        L.append("")
+        if pending:
+            L.append("> ⛔ **定稿阻断**：以下段落尚未人工确认（" + ", ".join(pending) +
+                     "）。未裁决段不得作为可递交结论。")
+        else:
+            L.append("> ✅ 所有标注段落已经人工确认。")
+        L.append("")
+
+    L.append(f"*本报告由 ct-adam 本地生成（B 档·不向不可控第三方外传）。P21 规则口径为 Certara 对 CDISC 标准的实现，"
              f"非标准本身；评分模型为 ct-adam 自研，口径参照 Pinnacle 21 Community 公开说明。*")
     return "\n".join(L)
 

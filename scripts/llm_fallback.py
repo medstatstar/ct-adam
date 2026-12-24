@@ -4,7 +4,7 @@
 llm_fallback.py -- 确定性优先 + LLM 受控兜底（K3，源自 PharmaSUG 2026 AI-278 §五）
 
 定位（ct-update 升级项 K3）：
-  ct-adam 已是**确定性 Python 引擎**（adam_build.py），全程本地、零联网、可复现。
+  ct-adam 已是**确定性 Python 引擎**（adam_build.py），全程本地、不联网、可复现。
   本模块把「何时走确定性引擎、何时才需要 LLM/专家判断」显式化为一份**边界清单**，
   并提供唯一受控入口 `request_llm_handoff()`。
 
@@ -120,7 +120,7 @@ def classify_task(description, context=None):
 
 
 def run_deterministic(dispatch_fn=None, **engine_kwargs):
-    """默认路由：调用确定性引擎（本地、零联网）。
+    """默认路由：调用确定性引擎（本地、不联网）。
 
     真实执行由调用方注入 dispatch_fn（如 adam_build.build_*）；本函数只做路由封装，
     不发起任何网络调用。未注入时返回路由元信息（供 dry-run / 审计）。
@@ -131,7 +131,7 @@ def run_deterministic(dispatch_fn=None, **engine_kwargs):
                 "kwargs": engine_kwargs,
                 "result": dispatch_fn(**engine_kwargs)}
     return {"route": "deterministic", "executed": False,
-            "note": "本地确定性引擎执行，零联网；未注入 dispatch_fn（dry-run）",
+            "note": "本地确定性引擎执行，不联网；未注入 dispatch_fn（dry-run）",
             "kwargs": engine_kwargs}
 
 

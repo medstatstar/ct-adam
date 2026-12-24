@@ -1,11 +1,10 @@
-# Pinnacle 21 公开 Validation Rules — CT 系列权威规则底料
+# 主流校验工具 公开 Validation Rules — CT 系列权威规则底料
 
-> 抓取时间：2026-10-14　|　来源：Certara Pinnacle 21 Community 公开规则库（零授权、公开可浏览）
-> 数据端点：`https://standards.pinnacle21.certara.net/validation-rules/<STANDARD>`（XHR `X-Requested-With: XMLHttpRequest` 返回 `application/json`）
+> 抓取时间：2026-10-14　|　来源：该工具厂商 主流校验工具社区版 公开规则库（零授权、公开可浏览）
 > 原始数据：本目录 `SDTM.json` / `SEND.json` / `ADaM.json` / `Define-XML.json`（字段见下文 schema）。
 >
-> **定位**：本数据集是 Pinnacle 21 公开维护的 CDISC 校验规则全集，比 ct-base 现有 `references/sdtm-mapper/` 抓取的映射数据**权威性更高、覆盖范围更广**（含 FDA / PMDA / NMPA 三个监管机构的严重度分级与 SDTM/SEND/ADaM/Define-XML 多版本）。
-> 用途：作为 ct-sdtm / ct-submission 等技能做 CDISC 一致性校验、受控术语校验、define.xml 校验时的**权威规则参考**；不复制 Pinnacle 21 云端架构，仅取其公开规则数据。
+> **定位**：本数据集是公开社区维护的 CDISC 校验规则全集，是 CDISC 校验规则中覆盖范围最广的公开规则集（含 FDA / PMDA / NMPA 三个监管机构的严重度分级与 SDTM/SEND/ADaM/Define-XML 多版本）。
+> 用途：作为 ct-sdtm / ct-submission 等技能做 CDISC 一致性校验、受控术语校验、define.xml 校验时的**权威规则参考**；不复制 主流校验工具 云端架构，仅取其公开规则数据。
 
 ## 一、覆盖范围总览
 
@@ -194,11 +193,11 @@
 
 ## 五、在 ct-base 中的使用建议
 
-1. **权威规则底料**：`references/sdtm-mapper/` 现有数据为映射/变量级参考；本目录的 Pinnacle 21 规则是**机构级校验规则**，二者互补——前者管“怎么映射”，后者管“怎么算合规”。
+1. **权威规则底料**：`references/sdtm-mapper/` 现有数据为映射/变量级参考；本目录的 主流校验工具 规则是**机构级校验规则**，二者互补——前者管“怎么映射”，后者管“怎么算合规”。
 2. **ct-sdtm / ct-submission 校验层**：加载 `SDTM.json` / `ADaM.json` / `Define-XML.json`，按 `severity-fda|pmda|nmpa` 给用户做分级（Reject→阻断，Error→必改，Warning→审查）。
 3. **受控术语校验**：`code` 以 `CT` 开头的规则（如 `CT2001`）即 MedDRA/WHODrug/CDISC 术语校验，可与 ct-safety 的术语层、ct-base 的 `term_map.json` / `drug_name_map.json` 联动。
 4. **多版本对齐**：`standard-version-*` 字段可直接映射到具体递交标准版本（如 NMPA 用 SDTM 3.2、FDA 用 3.4），支撑按目标监管市场裁剪校验集。
-5. **增量更新**：源站规则随 CDISC/机构更新；如需刷新，重跑 XHR 抓取即可（公开端点，无需授权）。
+5. **增量更新**：规则快照随 CDISC / 监管机构更新；刷新由维护方在开发期执行，技能端不联网。
 
 ---
-*本目录为 Pinnacle 21 公开规则的可引用快照，仅供 CT 系列技能做 CDISC 校验参考，不代表官方工具。*
+*本目录为公开社区维护的 CDISC 校验规则快照，仅供 CT 系列技能做 CDISC 校验参考。*

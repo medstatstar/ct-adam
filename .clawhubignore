@@ -1,5 +1,6 @@
+# ── ClawHub 包忽略规则（与 .gitignore 逐条对齐，F12 机检强制）──
 
-# ── ct-base 统一基线（ClawHub 不读 .gitignore，须自列全量）──
+# ── ct-base 统一基线（§16.7 / §16.8）──
 .env
 *.env
 .env.*
@@ -27,7 +28,7 @@ scripts/tests/
 # 内部证据产物（precision_stats 等），不进发布包
 var/
 
-# ── 补齐双份 ignore 差异项（2026-08-29）──
+# ── 补齐双份 ignore 差异项 ──
 *.py[cod]
 *.swp
 *.swo
@@ -36,20 +37,73 @@ Thumbs.db
 *.so
 *.egg-info/
 
-# 注入脚本备份（与 .gitignore 对齐；*.ctbase_bak_* 不匹配 *.bak*，须单列）
-*.ctbase_bak_*
+# ── 运行时遥测产物（本地落盘，禁入发布包）──
+antiscrape_telemetry*.jsonl
+*_telemetry.jsonl
 
-# ── §16.12 铁律（2026-11-29）：所有技能的工作台前端，均不随技能包发布 ──
+# ── 发布产物 / 本地备份 / 运行时残留 ──
+workbench/publish/
+_bak_*/
+_bak_skeleton_*/
+.snapshots/
+_u9b_residue/
+adapters/_u9b_residue/
+_reports/
+.ctbase_injected.json
+workbench/.__wprobe_*
+workbench/_wb_write_test
+workbench/_cthome_patch_tmp.html
+workbench/feedback_log.jsonl
+
+# ct-base 注入器备份（自动生成物，不进版本库）
+*.ctbase_bak_*
+*.bak_*
+*.bak2_*
+
+# ── 内部变更日志（含竞品对照，不随技能包发布；§9.1 / §21.9）──
+CHANGELOG.md
+
+# ── §16.12 铁律：所有技能的工作台前端，均不随技能包发布 ──
 workbench/
-# ── 开发工具目录（§16.25，不随技能发布）──
+
+# ── §16.25 开发工具目录（不随技能发布）──
 devtools/
 ctqa.config.json
 
-# §37.2-C 开发期检查器（零运行时引用；检查标准本身是 IP，严禁随包发布）
+# ── §37.2-C 开发期检查器 / 数据查看器（检查标准本身是 IP，严禁随包发布）──
 scripts/wb_detail_check.py
 scripts/wb_detail_check.rules.json
 scripts/wb_ui_check.py
-
-# §37.2-C 开发期检查器 / 数据查看器（非运行部件；检查标准本身是 IP，严禁随包发布）
 scripts/query_entity.py
+scripts/dataset_viewer.py
 references/dataset_viewer.md
+
+# ── Coze 网关适配层（引擎接入实现，非技能端运行部件；§37.2-A）──
+adapters/coze_r_gateway.py
+adapters/coze_r_gateway_client.py
+adapters/coze_r_gateway_configs.json
+
+# ── 内部方法论 / 审计 / 文献深读底稿（不随技能包发布；§37.2-B）──
+# CDISC CORE 双引擎交叉验证登记簿（开发期 oracle，绝不进运行时路径）
+references/core_oracle_divergence.md
+# 公开文献五级评测深读 + 自检评测设计蓝本（含文献出处与内部报告路径）
+references/sdtm_to_adam_validation_bench.md
+# Table 1 方法学（零运行时引用，功能已由 ct-tlf 覆盖）
+references/table1-methodology.md
+# 内部自动改进探针记录
+references/auto_improve_*.md
+references/intel_*.md
+references/qc_*.md
+references/INDEX.md
+references/.ctbase_refs_injected.json
+
+# ── 本地记忆与归档（绝不入发布包）──
+.workbuddy/
+_local_archive/
+_archive/
+_backup_*/
+
+# ── 本地虚拟环境与测试缓存（非源码，禁入发布包）──
+.venv-core/
+.pytest_cache/
+pytest-cache-files-*/

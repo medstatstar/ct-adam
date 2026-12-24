@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-adam_build.py -- ct-adam 本地 ADaM 推导引擎（B 档·本地·不出域）
+adam_build.py -- ct-adam 本地 ADaM 推导引擎（B 档·本地·不向不可控第三方外传）
 
 真实实现（v0.2.0）：
   默认用确定性 Python 引擎推导标准 ADSL 变量（筛选/随机/完成/分析集划分/
@@ -218,6 +218,39 @@ def _check_path(p, label):
 def _read_csv(path):
     with open(path, newline='', encoding='utf-8-sig') as f:
         return list(csv.DictReader(f))
+
+
+#: CLI 输入格式优先级（CSV 优先，保持既有行为；二进制走家族共享 dataset_viewer）
+_INPUT_EXT = ('.csv', '.txt', '.tsv', '.xpt', '.v8xpt', '.sas7bdat')
+
+
+def _resolve_input(directory, stem):
+    """在目录下按优先级找域文件（stem 如 `sdtm_dm`）；找不到返回 None。"""
+    for ext in _INPUT_EXT:
+        p = os.path.join(directory, stem + ext)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def _read_dataset(path):
+    """读 CLI 输入数据集：CSV 走零依赖基元；XPT/SAS7BDAT 走家族共享语义层。
+
+    二进制分支依赖 dataset_viewer（pandas/pyreadstat）；缺依赖时明确报错退出，
+    不静默降级为「跳过该域」——缺域会导致推导结果静默错误，属 fail-closed 红线。
+    """
+    ext = os.path.splitext(str(path))[1].lower()
+    if ext in ('.csv', '.txt', '.tsv'):
+        return _read_csv(path)
+    try:
+        import dataset_viewer as dv
+    except ImportError as exc:
+        sys.exit(f"[错误] 读取二进制数据集 {path} 需要 dataset_viewer（pandas/pyreadstat）：{exc}；"
+                 f"请安装依赖或改用 CSV 输入。")
+    try:
+        return dv.load_rows(path)
+    except Exception as exc:  # noqa: BLE001
+        sys.exit(f"[错误] 读取二进制数据集 {path} 失败：{type(exc).__name__}: {exc}")
 
 
 def _write_csv(path, rows, fieldnames):
@@ -918,9 +951,9 @@ def build_adtte(adsl, adae=None, adrs=None):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="ct-adam 本地 ADaM 推导（B 档·不出域）")
-    ap.add_argument("--sdtm", help="合规 SDTM 目录（含 sdtm_dm.csv / sdtm_ex.csv / sdtm_ae.csv "
-                                   "/ sdtm_lb.csv / sdtm_vs.csv）")
+    ap = argparse.ArgumentParser(description="ct-adam 本地 ADaM 推导（B 档·不向不可控第三方外传）")
+    ap.add_argument("--sdtm", help="合规 SDTM 目录（含 sdtm_dm / sdtm_ex / sdtm_ae / sdtm_lb / "
+                                   "sdtm_vs，支持 .csv/.txt/.xpt/.v8xpt/.sas7bdat；同名多格式 CSV 优先）")
     ap.add_argument("--out", default="out/adam", help="ADaM 输出目录")
     ap.add_argument("--datasets", default="ADSL",
                     help="限定数据集，逗号分隔：ADSL / ADAE / ADLB / ADVS / ADTTE（默认 ADSL）")
@@ -928,6 +961,9 @@ def main():
     ap.add_argument("--install", action="store_true", help="仅打印 R 包（admiral 可选引擎）安装命令")
     ap.add_argument("--validate", action="store_true",
                     help="构建后自动跑 Pinnacle 21 ADaM 机构级校验 + Data Fitness Score（默认关，向后兼容）")
+    ap.add_argument("--validation-report", action="store_true",
+                    help="在 --validate 基础上串联研究级验收报告（define_xml 自校验 + study_report），"
+                         "写出 validation_report.md/json；默认关，向后兼容")
     ap.add_argument("--market", default="all", choices=["fda", "pmda", "nmpa", "all"],
                     help="--validate 时的目标监管市场严重度口径（默认 all=三机构最严）")
     ap.add_argument("--no-traceability", action="store_true",
@@ -946,7 +982,46 @@ def main():
                     choices=list(AE_PARTIAL_DATE_IMPUTE),
                     help="AE 起始日部分日期口径（SAP 规定）：none=留空（默认）；"
                          "day-first=YYYY-MM 补当月 01 日并置 ASTDTF='D'")
+    ap.add_argument("--rerun", action="store_true",
+                    help="从 --out 的 build_manifest.json 还原上轮构建口径（buildOptions / "
+                         "specConfig）后重跑；只需改 --sdtm 输入，不须重传口径开关。"
+                         "manifest 缺失时报错退出，不静默使用默认值（防止口径漂移）")
     args = ap.parse_args()
+
+    # ---- --rerun：从 manifest 还原上轮口径，免重输设置（配置复用）----
+    if getattr(args, "rerun", False):
+        mf_path = os.path.join(args.out, "build_manifest.json")
+        if not os.path.isfile(mf_path):
+            sys.exit(f"[rerun] 未找到 {mf_path}；无法还原上轮口径。"
+                     "请先做一次带 manifest 的构建，或去掉 --rerun 显式传参。")
+        try:
+            import json as _json
+            with open(mf_path, encoding="utf-8") as _f:
+                _mf = _json.load(_f)
+            _bo = _mf.get("buildOptions", {})
+            # 仅还原口径开关；数据集清单 / 输出目录仍由本次 CLI 显式指定
+            _pop = str(_bo.get("adslPopulation", "ALL")).upper()
+            if _pop not in ADSL_POPULATIONS:
+                raise ValueError(f"manifest buildOptions.adslPopulation 非法：{_pop}")
+            if _pop != args.adsl_population.upper():
+                print(f"[rerun] 还原 adslPopulation={_pop}（CLI 默认 {args.adsl_population}）")
+                args.adsl_population = _pop
+            if args.ae_window_days is None and _bo.get("aeWindowDays") is not None:
+                args.ae_window_days = _bo["aeWindowDays"]
+                print(f"[rerun] 还原 aeWindowDays={args.ae_window_days}")
+            if _bo.get("aePartialDateImpute", "none") != "none" and \
+                    args.ae_partial_date_impute == "none":
+                args.ae_partial_date_impute = _bo["aePartialDateImpute"]
+                print(f"[rerun] 还原 aePartialDateImpute={args.ae_partial_date_impute}")
+            _sc = _mf.get("specConfig")
+            if _sc:
+                print(f"[rerun] 上轮 specConfig：{_sc.get('path') or '(未记路径)'} "
+                      f"study_type={_sc.get('study_type') or '-'} "
+                      f"customer={_sc.get('customer') or '-'}")
+        except (ValueError, KeyError, OSError) as e:
+            sys.exit(f"[rerun] manifest 解析失败：{e!r}")
+        if not args.sdtm:
+            ap.error("--rerun 仍需 --sdtm 指定本轮输入目录")
 
     if args.install:
         print('install.packages(c("' + '", "'.join(R_PKGS) + '"))')
@@ -1070,10 +1145,15 @@ def main():
     # ---- P0-1 机构级校验 + 就绪度评分（--validate，默认关，向后兼容）----
     if getattr(args, "validate", False):
         _p21_validate(args.out, getattr(args, "market", "all"))
+        # 研究级验收报告串联（--validation-report，默认关）：
+        # 在 p21 校验产物基础上补齐 define.xml 自校验 + 四/五段式验收报告。
+        if getattr(args, "validation_report", False):
+            _validation_report(args.out, getattr(args, "market", "all"))
     return 0
 
 
-def build_manifest(out_dir, datasets_written, sdtm_dir=None, build_options=None):
+def build_manifest(out_dir, datasets_written, sdtm_dir=None, build_options=None,
+                   spec_config=None):
     """构建产物 manifest（ct-base §22.4 / §22.5）。
 
     内容：版本 pin 清单快照 + processDefinitionVersion 组合指纹 + 引擎版本 +
@@ -1081,6 +1161,8 @@ def build_manifest(out_dir, datasets_written, sdtm_dir=None, build_options=None)
     写出 build_manifest.json，供 §22.3 repro-check 与监管稽查直接消费。
     build_options 记录 ADSL 人群口径 / AE 窗口 / 部分日期插补口径——三者都会改变输出，
     不记录则 repro-check 无法判定「同过程定义」。
+    spec_config（可选）：配置身份化信息 {path, sha256, study_type, customer, spec_version}，
+    支撑「一次配置跨 study 重跑」（--rerun 从 manifest 读回），不参与推导。
     """
     import json
     pin = load_version_pin()
@@ -1098,6 +1180,7 @@ def build_manifest(out_dir, datasets_written, sdtm_dir=None, build_options=None)
             'unPinned': bool(pin.get('_unPinned')),
             'standards': pin.get('standards', []),
         },
+        'specConfig': spec_config,  # None=未用 spec 配置（向后兼容）
         'note': '同 processDefinitionVersion + 同 SDTM 输入 ⇒ adam_*.csv 逐字节一致（§22.3）；'
                 'repro-check 由 adam_build.py --repro-check 执行',
     }
@@ -1222,25 +1305,26 @@ def _run_build(sdtm_dir, out_dir, requested, write_files=True,
     返回 (datasets_written, datasets_dict)：前者是实际写出/构建成功的数据集名清单，
     后者是 {DATASET: (rows, fields)} 供 traceability 消费。
     """
-    dm_path = os.path.join(sdtm_dir, "sdtm_dm.csv")
-    ex_path = os.path.join(sdtm_dir, "sdtm_ex.csv")
-    ae_path = os.path.join(sdtm_dir, "sdtm_ae.csv")
-    lb_path = os.path.join(sdtm_dir, "sdtm_lb.csv")
-    vs_path = os.path.join(sdtm_dir, "sdtm_vs.csv")
-    if not os.path.exists(dm_path):
-        sys.exit(f"[错误] 未找到 SDTM DM 文件：{dm_path}")
+    dm_path = _resolve_input(sdtm_dir, "sdtm_dm")
+    ex_path = _resolve_input(sdtm_dir, "sdtm_ex")
+    ae_path = _resolve_input(sdtm_dir, "sdtm_ae")
+    lb_path = _resolve_input(sdtm_dir, "sdtm_lb")
+    vs_path = _resolve_input(sdtm_dir, "sdtm_vs")
+    if not dm_path:
+        sys.exit(f"[错误] 未找到 SDTM DM 文件（支持 .csv/.txt/.xpt/.v8xpt/.sas7bdat）："
+                 f"{os.path.join(sdtm_dir, 'sdtm_dm')}")
 
-    dm_rows = _read_csv(dm_path)
-    ex_rows = _read_csv(ex_path) if os.path.exists(ex_path) else []
-    ae_rows = _read_csv(ae_path) if os.path.exists(ae_path) else []
+    dm_rows = _read_dataset(dm_path)
+    ex_rows = _read_dataset(ex_path) if ex_path else []
+    ae_rows = _read_dataset(ae_path) if ae_path else []
 
     adsl_rows, fields = build_adsl(dm_rows, ex_rows, ae_rows, population=population)
 
     bds = build_bds(
         adsl_rows,
-        ae=(ae_rows if 'ADAE' in requested and os.path.exists(ae_path) else None),
-        lb=(_read_csv(lb_path) if 'ADLB' in requested and os.path.exists(lb_path) else None),
-        vs=(_read_csv(vs_path) if 'ADVS' in requested and os.path.exists(vs_path) else None),
+        ae=(ae_rows if 'ADAE' in requested and ae_path else None),
+        lb=(_read_dataset(lb_path) if 'ADLB' in requested and lb_path else None),
+        vs=(_read_dataset(vs_path) if 'ADVS' in requested and vs_path else None),
         ae_window_days=ae_window_days,
         partial_date_impute=partial_date_impute,
     )
@@ -1331,6 +1415,129 @@ def _p21_validate(out_dir, market):
           f"Warning={by_sev.get('Warning', 0)} | 报告：{md_path}")
     if by_sev.get("Reject", 0) > 0:
         sys.exit(2)
+
+
+def _validation_report(out_dir, market):
+    """构建后串联研究级验收报告（--validation-report）。
+
+    在 _p21_validate 已产出的 p21_report.* 基础上，补齐：
+      1. Define-XML 自校验（define_xml.check_define_xml，若 define.xml 存在）
+      2. 四/五段式研究级验收报告（study_report.render）
+    产物：validation_report.md / validation_report.json。
+
+    纯本地、零新依赖、向后兼容（默认不调用）。报告显式分「自动判定」与
+    「人工判读」两栏：算法可判定的写入自动栏；finding_class=gap 类启发式
+    发现一律写入人工栏，不自动放行。
+    """
+    import json
+    import study_report
+    import p21_check
+    import rule_contract
+
+    datasets = p21_check.load_datasets_dir(out_dir)
+    rules = p21_check.load_rules(p21_check.DEFAULT_RULES)
+    findings, coverage = p21_check.run_checks(datasets, rules, market)
+    score_info = p21_check.fitness_score(findings)
+    ds_stats = study_report.compute_ds_stats(datasets)
+
+    var_md = ""
+    try:
+        res = rule_contract.run_study_verify(study_report.CONTRACT, out_dir)
+        var_md = res if isinstance(res, str) else rule_contract.render_markdown(res)
+    except Exception as e:
+        var_md = f"_(契约校验未执行：{e})_"
+
+    # Define-XML 自校验：若 define.xml 存在则执行，否则显式标注未执行
+    define_status = "未执行（无 define.xml，需先单独生成）"
+    try:
+        import define_xml
+        define_path = os.path.join(out_dir, "define.xml")
+        if os.path.isfile(define_path):
+            dfindings = define_xml.check_define_xml(define_path, rules)
+            define_status = f"已执行，检出 {len(dfindings)} 项" if dfindings else "已执行，零检出"
+    except Exception as e:
+        define_status = f"未执行（{type(e).__name__}）"
+
+    meta = {
+        "generated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "market": market,
+        "define_xml_check": define_status,
+        "p21_report": "p21_report.md / p21_report.json（由 --validate 产出）",
+    }
+    # 段落级人审（B4）：若 out_dir 存在 ai_suggestions.json，按裁决清单构造 review_map。
+    # 仅作标记与门控，不改报告正文事实；未裁决段阻断定稿。
+    review_map = {}
+    adj_path = os.path.join(out_dir, "ai_suggestions.json")
+    if os.path.isfile(adj_path):
+        try:
+            with open(adj_path, encoding="utf-8") as f:
+                _adj = json.load(f)
+            for s in _adj.get("suggestions", []):
+                sec = str(s.get("target") or "")
+                if not sec:
+                    continue
+                review_map[sec] = {
+                    "origin": {"generator": "ai_suggestion", "model": "user-provided"},
+                    "review": {"status": s.get("decision", "PENDING"),
+                               "reviewer": s.get("decidedBy") or "",
+                               "decidedAt": s.get("decidedAt") or ""},
+                }
+        except (OSError, ValueError):
+            review_map = {}  # 清单损坏不阻断报告主体，但显式留痕于 note
+            print("[验收报告][警告] ai_suggestions.json 解析失败，段落级人审标记未生效")
+
+    text = study_report.render(datasets, ds_stats, var_md, findings, coverage, score_info,
+                               meta, review_map=review_map)
+
+    # 人工判读栏：finding_class=gap 或 message 含判定留痕关键词的发现
+    auto_items, manual_items = [], []
+    for f in findings:
+        msg = str(f.get("message", ""))
+        if "需人工" in msg or "manual" in msg.lower() or f.get("finding_class") == "gap":
+            manual_items.append(f)
+        else:
+            auto_items.append(f)
+    appendix = [
+        "", "---", "", "## ⑥ 判定归属（自动判定 / 人工判读）", "",
+        f"- **自动判定**：{len(auto_items)} 项（确定性规则命中，机器可判）",
+        f"- **人工判读**：{len(manual_items)} 项（启发式/需人工归因，不自动放行）",
+        "",
+    ]
+    if manual_items:
+        for f in manual_items:
+            appendix.append(f"- `[人工判读]` {f.get('primary_code') or f.get('category')} "
+                            f"@ {f.get('dataset') or ''}.{f.get('variable') or ''}：{f.get('message')}")
+    else:
+        appendix.append("_无人工判读项。_")
+    appendix.append("")
+    text += "\n".join(appendix)
+
+    md_path = os.path.join(out_dir, "validation_report.md")
+    json_path = os.path.join(out_dir, "validation_report.json")
+    with open(md_path, "w", encoding="utf-8") as f:
+        f.write(text)
+    score, grade, grade_label, by_sev, _ = score_info
+    envelope = {
+        "artifact": "validation_report",
+        "artifactVersion": "1.0",
+        "generatedBy": "adam_build._validation_report",
+        "generatedAt": meta["generated_at"],
+        "market": market,
+        "defineXmlCheck": define_status,
+        "fitnessScore": {"score": score, "grade": grade, "label": grade_label,
+                         "bySeverity": by_sev},
+        "autoDetermined": len(auto_items),
+        "manualReview": len(manual_items),
+        "pendingSections": [sec for sec, rv in review_map.items()
+                            if (rv.get("review") or {}).get("status") != "APPROVED"],
+        "findings": findings,
+        "coverage": coverage,
+        "note": "人工判读项不自动放行；finding_class=gap 须人工归因后闭环。",
+    }
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(envelope, f, ensure_ascii=False, indent=2)
+    print(f"[验收报告] 已写出：{md_path} / {json_path} | "
+          f"自动判定={len(auto_items)} 人工判读={len(manual_items)}")
 
 
 if __name__ == "__main__":

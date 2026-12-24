@@ -2,8 +2,8 @@
 
 > 中文摘要：终点提取规则——终点定义标准化（二分类/连续/生存三类）、分析时间窗与访视归窗逻辑、事件判定与删失规则，以及从已发表报告提取终点数据的结构化模式。
 >
-> **Adapted from**: `outcome-extraction-for-clinical-trials` — AIPOCH, MIT License
-> **Source**: https://github.com/aipoch/medical-research-skills
+> **Adapted from**: `outcome-extraction-for-clinical-trials` — 同类开源工具, MIT License
+> **Source**: 
 > **Migrated**: 2026-08-04 (into ct-adam)
 
 ---

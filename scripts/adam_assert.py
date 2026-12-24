@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-adam_assert.py -- ADaM 产物语义断言集（ct-adam · B 档·本地·零联网）
+adam_assert.py -- ADaM 产物语义断言集（ct-adam · B 档·本地·不联网）
 
-对 ct-base §22.3「三层 QC」的 L5 语义断言落地（蓝本：references/sdtm_to_adam_validation_bench.md
+对 ct-base §22.3「三层 QC」的 L5 语义断言落地（蓝本：公开文献五级评测模型与 QC Trace Tree 方法
 §2「Validation Gates 12 条 ADaM-IG 派生断言」三分类框架 + GxP-Agent 浮点容差经验）。
 
 断言清单（v1.0）：
@@ -27,7 +27,7 @@ adam_assert.py -- ADaM 产物语义断言集（ct-adam · B 档·本地·零联�
   python adam_assert.py --dir out/adam --datasets ADSL,ADAE,ADVS [--json] [--out report.json]
 退出码：任一断言 FAIL → 1；全 PASS → 0；输入缺失 → 2。
 
-纯标准库、零联网、零外部依赖。合成/真实数据一视同仁（断言只看结构语义）。
+纯标准库、不联网、零外部依赖。合成/真实数据一视同仁（断言只看结构语义）。
 """
 import argparse
 import csv
@@ -306,7 +306,7 @@ def run_anchors(dir_path, anchors):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="ADaM 产物语义断言集（§22.3 L5 落地，零联网）")
+    ap = argparse.ArgumentParser(description="ADaM 产物语义断言集（§22.3 L5 落地，不联网）")
     ap.add_argument("--dir", default="out/adam", help="ADaM 产物目录（adam_<ds>.csv 所在）")
     ap.add_argument("--datasets", default="ADSL,ADAE,ADLB,ADVS,ADTTE",
                     help="逗号分隔数据集清单（缺省全量，缺文件自动 SKIP）")
@@ -327,7 +327,7 @@ def main(argv=None):
         env['failCount'] += sum(1 for a in env['anchors'] if a['status'] == 'FAIL')
     env['_provenance'] = {
         'script': 'adam_assert.py v1.0.0',
-        'assertions': 'A01–A10（蓝本：sdtm_to_adam_validation_bench.md §2 三分类 + GxP-Agent 浮点容差经验）',
+        'assertions': 'A01–A10（蓝本：公开文献五级评测三分类 + 浮点容差经验）',
         'tolerance': {'chg': _TOL, 'pchg': 1e-6, 'anchor_default': _TOL},
     }
 

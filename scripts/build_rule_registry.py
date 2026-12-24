@@ -8,7 +8,7 @@ build_rule_registry.py — 统一规则注册表生成 (P2-1)
   Pinnacle 21 ADaM 规则（外部机构规则，管「递交合规性」）合并为统一注册表视图。
 - 两类规则分区呈现（避免权威性混淆）；内部契约可编辑、P21 规则只读快照。
 - schema 参考 CDISC CORE 的 YAML 规则格式（id / severity / authorities / scope 结构化表达）。
-- 纯标准库 + PyYAML（ct-adam 既有依赖）；零联网。
+- 纯标准库 + PyYAML（ct-adam 既有依赖）；不联网。
 
 输出：references/rule_registry.json（机读，供引擎与报告消费）。
 CLI:

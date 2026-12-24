@@ -16,7 +16,7 @@ pseudocode.py -- ADaM 推导伪代码中间层（K1，源自 PharmaSUG 2026 AI-2
   这是 spec 与确定性引擎之间的「可审核中间表示」桥梁，也是未来 Rule Contract（K2）与
   Metadata Lineage（K4）的数据底座。
 
-纯标准库、零联网、零外部依赖（与 ct-adam B 档红线一致）。
+纯标准库、不联网、零外部依赖（与 ct-adam B 档红线一致）。
 
 设计要点：
   - DERIVATION_RULES 为「单一真源（single source of truth）」：每条规则是一个 dict，

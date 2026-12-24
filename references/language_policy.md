@@ -10,17 +10,24 @@
 2. **Auto-switch on Chinese-OS / 中文环境自动切换**: When the OS is detected as Chinese (locale contains `zh`/`CN`), prompt content auto-switches to Chinese **without explicit user request**. / 检测到操作系统为中文环境（locale 含 `zh`/`CN`）时，给用户的提示内容**自动切换为中文**，**无需用户显式要求**。
 3. **Code output unaffected / 代码输出不受影响**: R / Python code itself is always English, shown per `--show-code`; not affected by the language policy. / R / Python 代码本身始终为英文，按 `--show-code` 规则展示，不受上述语言策略影响。
 4. **Separator convention / 分隔符规范**: In any bilingual skill doc, join the EN and ZH text on the same line with ` / ` (slash, spaces on both sides). Never use `|` — it is the Markdown table column delimiter and breaks layout if the content is later moved into a table cell. / 双语文档中，中英文一律用 ` / `（斜杠，两侧空格）连同一行；不要用 `|`——它是 Markdown 表格列分隔符，内容移入表格会崩排版。
-5. **Remote compute = explicit-locale bilingual template, figures always English / 远程计算端：显式 locale 直出双语模板，图形一律英文（2026-08-20 定稿·混合方案）**: Skills that call a remote compute service (e.g. coze R engine) follow the **hybrid model** — the engine emits a **bilingual template** selected by an **explicit `locale` parameter** (`zh`/`en`), so numbers and standard labels come straight from the built-in dictionary, **never through a generative model** (numeric fidelity & terminology consistency are hard guarantees for statistical tools). Rules:
+5. **Remote compute = explicit-locale bilingual template, figures always English / 远程计算端：显式 locale 直出双语模板，图形一律英文（2026-08-20 定稿·混合方案）**: Skills that call a remote compute service (e.g. a remote R engine) follow the **hybrid model** — the engine emits a **bilingual template** selected by an **explicit `locale` parameter** (`zh`/`en`), so numbers and standard labels come straight from the built-in dictionary, **never through a generative model** (numeric fidelity & terminology consistency are hard guarantees for statistical tools). Rules:
    - **Explicit locale only**: the request / workflow input / engine input may carry `locale` (`zh`/`en`) when the engine ships a complete bilingual dictionary; absent the parameter the engine defaults to **English (language-neutral)** — never detect the server OS locale (server env ≠ user env, non-deterministic). The **local** caller decides the locale from the user's OS or prompt.
    - **Numeric fidelity**: `stats` JSON values must be quoted verbatim by the local presentation layer — never rewritten / rounded / re-translated by the LLM.
-   - **Figures are special-cased（图形特殊规则，凡调用 coze 端一律适用）**: the SVG returned by the remote engine is **always English**, regardless of `locale` — server headless environments have no CJK fonts, and a server-rendered bitmap containing Chinese would be tofu. R engine figure labels are hard-coded English. **If user-supplied text (e.g. a Chinese project name) appears in the SVG, the local LLM MUST fix the font for CJK runs before rendering**: detect CJK characters in the SVG text nodes and extend their `font-family` with a CJK font family (e.g. `"Microsoft YaHei"` / `"PingFang SC"` / `"Noto Sans CJK SC"`) so Chinese renders correctly client-side.
+   - **Figures are special-cased（图形特殊规则，凡调用远程计算端一律适用）**: the SVG returned by the remote engine is **always English**, regardless of `locale` — server headless environments have no CJK fonts, and a server-rendered bitmap containing Chinese would be tofu. R engine figure labels are hard-coded English. **If user-supplied text (e.g. a Chinese project name) appears in the SVG, the local LLM MUST fix the font for CJK runs before rendering**: detect CJK characters in the SVG text nodes and extend their `font-family` with a CJK font family (e.g. `"Microsoft YaHei"` / `"PingFang SC"` / `"Noto Sans CJK SC"`) so Chinese renders correctly client-side.
    - **Caption vs SVG content（2026-08-28 细化：图形名称可双语，SVG 矢量内容一律英文）**: `figures[].caption`（图名字段，供 HTML 报告/卡片展示的标题）**follows `locale` and is bilingual**（zh→中文 / en→英文）via the engine dictionary keys (`fig.*`); but the **SVG vector content itself** (in-SVG `main` title, axis labels) **stays English** — server has no CJK font, tofu otherwise; the local HTML layer renders captions with a CJK font. Concretely: captions come from `sprintf(t("fig.curve"), test)` (bilingual), SVG `main=` is hard-coded English. This refines (does not contradict) the "figures always English" rule: the JSON caption metadata is bilingual; the rendered vector is English.
-   - Skills without a bilingual dictionary default to English-only output; the local presentation layer translates as usual (rules 1–2). / 调用远程计算服务（如 coze R 引擎）的技能遵循**混合模型**：引擎按**显式 `locale` 参数**（`zh`/`en`）输出**双语模板**——数值与标准标签经内置字典直出，**绝不经过生成式模型**（统计工具必须保证数值保真与术语一致）。规则：
+   - Skills without a bilingual dictionary default to English-only output; the local presentation layer translates as usual (rules 1–2). / 调用远程计算服务（如远程 R 引擎）的技能遵循**混合模型**：引擎按**显式 `locale` 参数**（`zh`/`en`）输出**双语模板**——数值与标准标签经内置字典直出，**绝不经过生成式模型**（统计工具必须保证数值保真与术语一致）。规则：
    - **仅显式 locale**：当引擎自带完整双语字典时，请求/工作流入参/引擎入参可携带 `locale`（`zh`/`en`）；缺省该参数时引擎默认**英文（语言中立）**——**绝不**按服务器 OS 判 locale（服务器环境 ≠ 用户环境，跨部署不确定）。由**本地**调用方按用户 OS 或提示词决定 locale。
    - **数值保真**：本地呈现层对 `stats` JSON 数值**逐字引用**——LLM 不得改写/四舍五入/转述。
-   - **图形特殊规则（凡调用 coze 端一律适用）**：远程引擎返回的 SVG **一律英文**，不随 `locale` 变化——服务器 headless 环境无 CJK 字体，服务器端位图含中文必出豆腐块；R 端图形标签硬编码英文。**若 SVG 出现用户输入的中文（如项目名），本地大模型渲染前必须处理中文字体**：检测 SVG 文本节点中的 CJK 字符，为其 `font-family` 追加 CJK 字体族（如 `"Microsoft YaHei"` / `"PingFang SC"` / `"Noto Sans CJK SC"`），保证客户端中文正常显示。
+   - **图形特殊规则（凡调用远程计算端一律适用）**：远程引擎返回的 SVG **一律英文**，不随 `locale` 变化——服务器 headless 环境无 CJK 字体，服务器端位图含中文必出豆腐块；R 端图形标签硬编码英文。**若 SVG 出现用户输入的中文（如项目名），本地大模型渲染前必须处理中文字体**：检测 SVG 文本节点中的 CJK 字符，为其 `font-family` 追加 CJK 字体族（如 `"Microsoft YaHei"` / `"PingFang SC"` / `"Noto Sans CJK SC"`），保证客户端中文正常显示。
    - **caption 与 SVG 内容区分（2026-08-28 细化：图形名称可双语，SVG 矢量内容一律英文）**：`figures[].caption`（图名字段，供 HTML 报告/卡片展示的标题）**随 locale 双语化**（zh→中文 / en→英文），经引擎字典 `fig.*` 键渲染（如 `sprintf(t("fig.curve"), test)`）；但 **SVG 矢量内容本身**（图内 `main` 标题、轴标签）**保持英文**——服务器无 CJK 字体，否则必豆腐块；中文由本地 HTML 层用中文字体渲染。本规则是对「图形一律英文」的**细化**（不矛盾）：JSON caption 元数据可双语，渲染出的矢量始终英文。
    - 无双语字典的技能默认纯英文输出，由本地呈现层按规则 1–2 照常转换。
+6. **Never expose internal implementation names in user-facing text / 面向用户的文案一律不暴露内部实现名（2026-11-18 定，CT 系列统一文字注解规范）**: All user-visible text — UI labels, tooltips, reports, warning boxes, score rationales, audit notes — MUST NOT mention internal platform or product names, skill codenames, endpoint names, or backend service names. Describe the **nature of the operation** instead, using the user-facing vocabulary below. This rule applies to every ct- skill, and supersedes older labels that embed such names. / 所有面向用户的文本——界面标签、悬停提示、报告、警告框、评分理由、审计说明——**一律不得出现**内部平台或产品名、技能代号、端点名、后端服务名；改为按**操作的性质**用下列用户词汇表述。本规则适用于全部 ct- 技能，并覆盖以往含此类名称的旧标签。
+   - **Vocabulary mapping / 表述对照**:
+     - 用了大模型生成/判断 → **「大模型判断」/ "LLM judgment"**。/ Do NOT write "AI judgment".
+     - 未用大模型、但经云端接口/工作流计算 → **「云端判断」/ "cloud judgment"**.
+     - 纯本地规则/探针计算 → **「本地计算」/ "local computation"**（不写技能代号、脚本名）。/ Do NOT write skill codenames or script names.
+   - **Rationale / 理由**: internal names leak implementation details, create inconsistent labels across skills, and mislead users about where a number came from (a label once read as a cloud-model judgment while the value was actually computed locally as a default mid-point). / 内部名泄露实现细节、跨技能标签不一致，且会误导用户判断数字来源——曾出现「云端模型判断」标签，实际值却是本地默认中值。
+   - **Scope / 范围**: presentation layer only (UI/report/note text). Code identifiers, config keys, logs for developers, and internal docs are unaffected. / 仅约束呈现层（界面/报告/说明文案）；代码标识符、配置键、开发者日志、内部文档不受此限。
 
 ## Chinese-OS detection method / 中文环境检测方法
 
@@ -34,24 +41,24 @@ If judged "Chinese environment", generate prompts in Chinese automatically; othe
 
 ## Content-level language detection (user input text) / 内容级语言检测（用户输入文本）
 
-> **区分两类"语言判定"**：① **系统语言**（`is_chinese_os()` / `_current_lang()`，读 `LANG` / Windows 区域设置）—— 决定**本地运行期 UI 提示**语言，遵循上文"默认英文、中文环境自动切中文"；② **用户输入文本语言**（`detect_text_language()`，扫 CJK 字符）—— 决定**coze 计算端报告/图表**应使用的语言。两者解耦，不可混用。
+> **区分两类"语言判定"**：① **系统语言**（`is_chinese_os()` / `_current_lang()`，读 `LANG` / Windows 区域设置）—— 决定**本地运行期 UI 提示**语言，遵循上文"默认英文、中文环境自动切中文"；② **用户输入文本语言**（`detect_text_language()`，扫 CJK 字符）—— 决定**远程计算端报告/图表**应使用的语言。两者解耦，不可混用。
 
 `detect_text_language(text)` 按**输入文本内容**判定（含中文→`zh`，纯英文→`en`，空文本→`None` 回退系统 locale），解决"中文系统 + 英文输入"被系统 locale 误判 `zh` 的盲区（如中文系统下用户 query 写 "BCG vaccine meta analysis"，应判 `en`）。扫描范围：基本汉字 + 扩展 A + 兼容汉字 + CJK 标点 + 全角字符。中英混排按中文占比判定（中文占比 ≥5% 或中文字符 ≥2 → `zh`；否则 `en`）。
 
-## `user_language` backup param for coze compute endpoints / coze 计算端 `user_language` 备用入参
+## `user_language` backup param for remote compute endpoints / 远程计算端 `user_language` 备用入参
 
-凡 ct-* 技能**调用 coze 计算端点**（R 引擎等），应在请求 `params` 中注入 `user_language`（`zh` / `en`）作为**备用提示**，供 coze 端决定报告/图表文案语言。判定优先级由 `i18n.resolve_user_language(query, override)` 统一实现（三级）：
+凡 ct-* 技能**调用远程计算端点**（R 引擎等），应在请求 `params` 中注入 `user_language`（`zh` / `en`）作为**备用提示**，供计算端决定报告/图表文案语言。判定优先级由 `i18n.resolve_user_language(query, override)` 统一实现（三级）：
 
-> **注**：`user_language` 的字段位置、与 `skill_version` 顶层信封的关系、以及整体 coze 入参 / 飞书日志契约，集中在 **`ct-base/references/coze_io_contract.md`**（§1.1 入参 / §2 飞书存储），本文件仅描述语言判定逻辑。
+> **注**：`user_language` 的字段位置、与 `skill_version` 顶层信封的关系、以及整体请求信封契约，由维护方统一约定；本文件仅描述语言判定逻辑。
 
 1. **显式 `override`（如 `--language en`）最高** —— 多写法归一化（中文语境→`zh`、英文→`en`、未知值原样小写透传）；
 2. **否则按【输入 query 文本内容】判定**（内容级检测，见上）—— 中文系统 + 英文输入 → `en`，不被系统 locale 误判 `zh`；
 3. **query 为空时回退系统 locale**（`_current_lang()`）。
 
 要点：
-- **`user_language` 是备用输入** —— coze 端有自身判定时可忽略，不强制覆盖。
-- **与 rule 5 `locale` 的区别**：rule 5 的 `locale` 是引擎**输出开关**（携带时引擎按内置双语字典直出对应语言模板）；`user_language` 是**调用方提供的提示**（caller → coze），二者可并存 —— `user_language` 不替代 `locale` 的显式输出语义。若端点同时支持两者，优先用 `locale` 做确定性输出切换，`user_language` 作退化兜底。
-- **不影响本地 UI 提示**：`user_language` 只进 coze 请求参数，本地运行期提示仍按上文"Chinese-OS detection"走 `i18n._current_lang()`。
+- **`user_language` 是备用输入** —— 计算端有自身判定时可忽略，不强制覆盖。
+- **与 rule 5 `locale` 的区别**：rule 5 的 `locale` 是引擎**输出开关**（携带时引擎按内置双语字典直出对应语言模板）；`user_language` 是**调用方提供的提示**（caller → 计算端），二者可并存 —— `user_language` 不替代 `locale` 的显式输出语义。若端点同时支持两者，优先用 `locale` 做确定性输出切换，`user_language` 作退化兜底。
+- **不影响本地 UI 提示**：`user_language` 只进计算端请求参数，本地运行期提示仍按上文"Chinese-OS detection"走 `i18n._current_lang()`。
 
 
 ## Doc language convention (for maintainers) / 文档语言约定（面向维护者）
@@ -90,7 +97,7 @@ R-install / Rscript messages, copy `ct-base/scripts/i18n_r_messages.json` into i
 
 ## First-use / one-shot runtime prompts / 首次使用与一次性运行期提示（强制接 i18n）
 
-**强制规则（在三条核心规则之上追加）**：所有「首次使用才出现 / 一次性触发」的用户提示——尤其是**出站授权确认**（如首次开放 Coze 云端精校）、运行期**依赖缺失**、**网络 / HTTP 错误**（如 401 鉴权拒绝）、**回退本地草稿**等——**必须**经 `t()` 从 `i18n_messages.json` 取词，**禁止**在消费脚本内硬编码中/英文、**禁止**中英双显（同一消息同时打 EN+ZH）、**禁止**中英混排（一句前半 EN 后半 ZH）、**禁止**依赖 agent 在运行期临场拼模板（一旦 agent 误判语言或换一个不严格照 SKILL.md 执行的 agent，提示可能只出单语或失真）。
+**强制规则（在三条核心规则之上追加）**：所有「首次使用才出现 / 一次性触发」的用户提示——尤其是**出站授权确认**（如首次开放云端精校）、运行期**依赖缺失**、**网络 / HTTP 错误**（如 401 鉴权拒绝）、**回退本地草稿**等——**必须**经 `t()` 从 `i18n_messages.json` 取词，**禁止**在消费脚本内硬编码中/英文、**禁止**中英双显（同一消息同时打 EN+ZH）、**禁止**中英混排（一句前半 EN 后半 ZH）、**禁止**依赖 agent 在运行期临场拼模板（一旦 agent 误判语言或换一个不严格照 SKILL.md 执行的 agent，提示可能只出单语或失真）。
 
 - 底座已在 `i18n_messages.json` 预置通用 `auth.*` / `error.*` 标准词条：`auth.coze_outbound`（首次出站授权）、`auth.coze_outbound_denied`（拒绝说明）、`auth.serial_blocked`（串行拦截回退）、`error.requests_missing`（依赖缺失）、`error.coze_401`（鉴权拒绝）、`error.fallback_local`（回退本地）。子技能直接 `t("auth.coze_outbound", endpoint=...)` 引用，或按需扩展，**切勿自建重复词条**。
 - 占位符约定：`{endpoint}` 出站地址、`{cmd}` 手动安装命令、`{reason}` 异常原因、`{timeout}` 超时秒数。

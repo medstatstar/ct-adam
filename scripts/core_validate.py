@@ -7,7 +7,7 @@
 本 wrapper 零第三方依赖（纯 stdlib），CORE 本体装在隔离 venv；不可用时优雅降级为
 [TBC] + exit 3，主流程不阻断。
 
-B 档合规：validate 走本地缓存（<core-home>/cache），**全程离线**；受试者级数据不出域。
+B 档合规：validate 走本地缓存（<core-home>/cache），**不联网**；受试者级数据不向不可控第三方外传。
 联网仅发生在维护操作 update-cache（拉规则/CT 元数据，不涉密），密钥经
 ct-base/config/secrets/dpapi_secret.py 解密注入环境变量，不落盘。
 

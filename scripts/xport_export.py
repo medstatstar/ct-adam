@@ -3,7 +3,7 @@
 """
 ct-adam · U6 XPT 导出 (scripts/xport_export.py)
 
-纯本地、零联网：将 ADaM CSV 转换为 SAS Transport (.xpt) 文件，支持 v5 / v8，
+纯本地、不联网：将 ADaM CSV 转换为 SAS Transport (.xpt) 文件，支持 v5 / v8，
 可选写入变量标签（label_map，来源于 ADaMIG 元数据）。
 
 为何采用纯 Python struct 编码（而非 xport 库）：
@@ -20,7 +20,11 @@ read_sas / R haven 一致；字符字段左对齐、右补空格，ISO-8859-1 �
 CLI（默认不启用，仅在显式调用时执行）：
     python xport_export.py --input a.csv --output a.xpt [--version v5|v8] [--labels labels.json]
 
-返回（export_to_xpt）：{"rows":int,"variables":[...],"version":str,"dataset":str}
+返回（export_to_xpt）：{"rows":int,"variables":[...],"version":str,"dataset":str,
+                      "date_formats":{var:kind},"warnings":[str]}
+日期变量：ADaM 中以 DT/DTM/TM 结尾且值为 ISO 文本者自动转 SAS 数值日期并写
+DATE/DATETIME/TIME format（可用 --no-auto-date / --date-formats 覆盖）；字符字段
+仅 ISO-8859-1，非 Latin-1 字符（中文等）显式告警，--strict-encoding 时拒绝导出。
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ import datetime
 import json
 import math
 import os
+import re
 import struct
 import sys
 
@@ -72,6 +77,73 @@ _FIELD_STRUCT = ">hhhh8s40s8shhh2s8shhl52s"
 assert struct.calcsize(_FIELD_STRUCT) == _NAMESTR_SIZE
 
 _CHAR_MAX = 200  # 任务要求：字符字段截断到 200 字节
+
+# ── ADaM 日期变量 → SAS format（数值日期，而非字符文本）────────────────────────
+# 命名口径：ADaM 分析日期变量以 DT / DTM / TM 结尾；DTC（SDTM 原始字符日期）不转。
+_DATE_NAME_RE = re.compile(r"(?:DTM|DT|TM)$", re.I)
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?$")
+_TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2}(?:\.\d+)?$")
+_SAS_EPOCH = datetime.date(1960, 1, 1)
+_SAS_FORMAT = {  # SAS format 名（≤8 字节）、字段宽度、小数位
+    "date": ("DATE", 9, 0),
+    "datetime": ("DATETIME", 20, 0),
+    "time": ("TIME", 8, 0),
+}
+
+
+def _detect_date_kind(name, values, override=None):
+    """按变量名后缀 + 值形态判定日期变量：date / datetime / time / None。"""
+    if override is not None:
+        return override if override in _SAS_FORMAT else None
+    if not _DATE_NAME_RE.search(str(name)):
+        return None
+    vals = [str(v).strip() for v in values if str(v).strip() not in ("", ".")]
+    if not vals:
+        return None
+    if all(_DATETIME_RE.match(v) for v in vals):
+        return "datetime"
+    if all(_DATE_RE.match(v) for v in vals):
+        return "date"
+    if all(_TIME_RE.match(v) for v in vals):
+        return "time"
+    return None
+
+
+def _iso_to_sas_number(value, kind):
+    """ISO 日期/时间文本 → SAS 数值（1960-01-01 起天数 / 秒数）；缺失返回 None。"""
+    s = "" if value is None else str(value).strip()
+    if s == "" or s.upper() in (".", "NA", "N/A", "NULL"):
+        return None
+    try:
+        if kind == "date":
+            d = datetime.datetime.strptime(s[:10], "%Y-%m-%d").date()
+            return float((d - _SAS_EPOCH).days)
+        if kind == "datetime":
+            dt = datetime.datetime.strptime(s[:19].replace("T", " "), "%Y-%m-%d %H:%M:%S")
+            return float((dt - datetime.datetime(1960, 1, 1)).total_seconds())
+        if kind == "time":
+            h, m, sec = s.split(":")[:3]
+            return int(h) * 3600 + int(m) * 60 + float(sec)
+    except (ValueError, OverflowError):
+        return None
+    return None
+
+
+def _latin1_bytes(text, what, warnings, strict):
+    """ISO-8859-1 编码文本；非 Latin-1 字符显式告警（或 strict 模式下拒绝）。"""
+    s = "" if text is None else str(text)
+    try:
+        s.encode("iso-8859-1")
+    except UnicodeEncodeError:
+        msg = (f"{what} 含非 Latin-1 字符（XPORT v5/v8 文本字段仅 ISO-8859-1，无法保真；"
+               f"默认替换为 '?'，strict 模式拒绝导出）：{s[:40]!r}；"
+               f"请使用 ASCII 标签或转码后再导出。")
+        if strict:
+            raise ValueError(msg)
+        if msg not in warnings:
+            warnings.append(msg)
+    return s.encode("iso-8859-1", "replace")
 
 
 # ---------------------------------------------------------------------------
@@ -126,9 +198,10 @@ def _read_csv(path):
     return rows[0], rows[1:]
 
 
-def _infer_types(header, data, char_max=_CHAR_MAX):
+def _infer_types(header, data, char_max=_CHAR_MAX, date_kinds=None):
     """返回 [(name, is_numeric, width)]，并对每列做类型推断。
 
+    - 已判定为日期/时间格式的列 -> 数值型（SAS 数值日期，8 字节 IBM 双精度）
     - 全部非空值可解析为 float -> 数值型（固定 8 字节 IBM 双精度）
     - 否则 -> 字符型（宽度 = min(列内最大字节长度, 200)，至少 1）
     """
@@ -141,6 +214,9 @@ def _infer_types(header, data, char_max=_CHAR_MAX):
 
     for i, name in enumerate(header):
         col = columns[i]
+        if (date_kinds or {}).get(name):
+            specs.append((name, True, 8))
+            continue
         is_num = True
         maxlen = 0
         for v in col:
@@ -148,8 +224,13 @@ def _infer_types(header, data, char_max=_CHAR_MAX):
             if s == "":
                 continue
             maxlen = max(maxlen, len(s.encode("iso-8859-1", "replace")))
+            # 前导零的数值文本（如 SUBJID='0001' / SITEID='003'）必须按字符导出，
+            # 否则数值化会丢失前导零造成数据失真（同 dataset_viewer CSV 口径）
+            t = s.strip()
+            if re.match(r"^[+-]?0\d", t):
+                is_num = False
             try:
-                float(s)
+                float(t)
             except ValueError:
                 is_num = False
         if is_num:
@@ -173,7 +254,10 @@ def _now_str() -> str:
 
 def _library_header(version: str) -> bytes:
     if version == "v8":
-        return _pad80(_LIB_V5.replace("LIBRARY", "LIBV8", 1))
+        # V8 库头记录名固定 8 字符字段 "LIBV8   "（ReadStat/SAS 按 %8s 解析，
+        # 不能用 str.replace 缩短字段，否则后续 "HEADER" 会挤进名称字段）
+        return _pad80("HEADER RECORD*******LIBV8   HEADER RECORD!!!!!!!"
+                      "000000000000000000000000000000  ")
     return _pad80(_LIB_V5)
 
 
@@ -190,8 +274,11 @@ def _second_header() -> bytes:
 
 def _member_headers(version: str, dsname: str):
     if version == "v8":
-        mh = _pad80(_MEMBER_V5.replace("MEMBER ", "MEMBV8 ", 1) + "140  ")
-        dscr = _pad80(_DSCRPTR_V5.replace("DSCRPTR", "DSCPTV8", 1))
+        # V8：MEMBV8 / DSCPTV8 头记录名各占 8 字符字段；成员头尾部标注 desc 长度 140
+        mh = _pad80("HEADER RECORD*******MEMBV8  HEADER RECORD!!!!!!!"
+                    "000000000000000001600000000140  ")
+        dscr = _pad80("HEADER RECORD*******DSCPTV8 HEADER RECORD!!!!!!!"
+                      "000000000000000000000000000000  ")
     else:
         mh = _pad80(_MEMBER_V5 + "140  ")
         dscr = _pad80(_DSCRPTR_V5)
@@ -224,16 +311,22 @@ def _namestr_header(nvar: int, version: str) -> bytes:
     return rec.encode("ascii", "replace")
 
 
-def _obs_header(version: str) -> bytes:
+def _obs_header(version: str, nobs: int = 0) -> bytes:
     if version == "v8":
-        return _pad80(_OBS_V5.replace("OBS     ", "OBS     ", 1))
+        # ReadStat/SAS 对 V8 观测头记录名为 OBSV8（"OBS" 仅 V5）；
+        # 头记录尾部第 1 个数字字段写观测行数（右对齐 15 位 + 17 空格），
+        # 全空格会被 ReadStat 判为非法头记录（实测 pyreadstat 拒绝读取）
+        return _pad80("HEADER RECORD*******OBSV8   HEADER RECORD!!!!!!!"
+                      + str(int(nobs)).rjust(15) + " " * 17)
     return _pad80(_OBS_V5)
 
 
 # ---------------------------------------------------------------------------
 # 主导出函数
 # ---------------------------------------------------------------------------
-def export_to_xpt(csv_path, xpt_path, label_map=None, version="v5") -> dict:
+def export_to_xpt(csv_path, xpt_path, label_map=None, version="v5",
+                  dataset_name=None, date_formats=None, auto_date=True,
+                  strict_encoding=False) -> dict:
     """将 ADaM CSV 转为 .xpt（SAS Transport v5 / v8）。
 
     参数
@@ -242,26 +335,56 @@ def export_to_xpt(csv_path, xpt_path, label_map=None, version="v5") -> dict:
     xpt_path  : str         输出 .xpt 路径
     label_map : dict|None   {变量名: 标签}，可选，来自 ADaMIG 元数据
     version   : str         "v5" | "v8"
+    dataset_name : str|None 显式数据集名（如 ADPC/PP/ADSL）。给定则不从文件名推断，
+                            用于 NCA→CDISC PK 域导出等场景；None 保持旧行为。
+    date_formats : dict|None {变量名: "date"|"datetime"|"time"|None} 显式格式覆盖；
+                             None 清除自动判定。未列出的列按 auto_date 自动判定。
+    auto_date : bool        自动把 ADaM 日期变量（名以 DT/DTM/TM 结尾且值为 ISO 文本）
+                            导出为 SAS 数值日期 + DATE/DATETIME/TIME format（默认开）。
+    strict_encoding : bool  True 时文本字段含非 Latin-1 字符（中文等）直接拒绝导出；
+                            False 时替换成 '?' 并在返回 warnings 中显式告警。
 
     返回
     ----
-    dict : {"rows":int, "variables":[str], "version":str, "dataset":str}
+    dict : {"rows":int, "variables":[str], "version":str, "dataset":str,
+            "date_formats":{var: kind}, "warnings":[str]}
     """
     version = str(version).lower()
     if version not in ("v5", "v8"):
         raise ValueError("version 仅支持 v5 / v8")
 
     label_map = label_map or {}
+    warnings = []
 
     header, data = _read_csv(csv_path)
     if not header:
         raise ValueError("CSV 无表头，无法导出 XPT")
-    specs = _infer_types(header, data)
 
-    # 数据集名：取文件名，去 adam_ 前缀，截断到 8(v5) / 32(v8)
-    base = os.path.splitext(os.path.basename(csv_path))[0]
-    if base.lower().startswith("adam_"):
-        base = base[5:]
+    # 日期格式判定：显式覆盖优先，auto_date 控制自动判定
+    date_kinds = {}
+    if auto_date:
+        for i, name in enumerate(header):
+            vals = [r[i] if i < len(r) else "" for r in data]
+            kind = _detect_date_kind(name, vals)
+            if kind:
+                date_kinds[name] = kind
+    for name, kind in (date_formats or {}).items():
+        if kind is None:
+            date_kinds.pop(name, None)
+        elif kind in _SAS_FORMAT:
+            date_kinds[name] = kind
+        else:
+            raise ValueError(f"date_formats[{name!r}] 非法：{kind!r}（仅 date/datetime/time/None）")
+    specs = _infer_types(header, data, date_kinds=date_kinds)
+
+    # 数据集名：显式 dataset_name 优先；否则取文件名去 adam_ 前缀，
+    # 截断到 8(v5) / 32(v8)（向后兼容旧行为）
+    if dataset_name:
+        base = str(dataset_name)
+    else:
+        base = os.path.splitext(os.path.basename(csv_path))[0]
+        if base.lower().startswith("adam_"):
+            base = base[5:]
     dsname = base.upper()[:(32 if version == "v8" else 8)]
     if not dsname:
         dsname = "DATASET"
@@ -272,8 +395,21 @@ def export_to_xpt(csv_path, xpt_path, label_map=None, version="v5") -> dict:
     for idx, (name, is_num, width) in enumerate(specs, start=1):
         ntype = 1 if is_num else 2
         label = label_map.get(name, "")
-        label_b = label.encode("iso-8859-1", "replace")[:40].ljust(40, b" ")
+        label_b = _latin1_bytes(label, f"变量 {name} 的标签", warnings,
+                                strict_encoding)[:40].ljust(40, b" ")
         name_b = name.encode("ascii", "replace")[:8].ljust(8, b" ")
+        if version == "v8":
+            # V8 变量名从 longname（offset 88，32 字节空格填充）读取，nname 仅保留 8 字符短名
+            rest_b = name.encode("ascii", "replace")[:32].ljust(32, b" ") + b"\x00\x00" + b" " * 18
+        else:
+            rest_b = b" " * 52
+        kind = date_kinds.get(name)
+        if kind:
+            fmt_name, fmt_w, fmt_d = _SAS_FORMAT[kind]
+            form_b = fmt_name.encode("ascii")[:8].ljust(8, b" ")
+            nfl, nfd = fmt_w, fmt_d
+        else:
+            form_b, nfl, nfd = b" " * 8, 0, 0
         rec = struct.pack(
             _FIELD_STRUCT,
             ntype,        # ntype   1=数值 2=字符
@@ -282,16 +418,16 @@ def export_to_xpt(csv_path, xpt_path, label_map=None, version="v5") -> dict:
             idx,          # nvar0   变量序号
             name_b,       # nname   变量名
             label_b,      # nlabel  变量标签（≤40 字节）
-            b" " * 8,     # nform   输出格式
-            0,            # nfl
-            0,            # nfd
+            form_b,       # nform   输出格式（日期变量 DATE/DATETIME/TIME）
+            nfl,          # nfl     格式宽度
+            nfd,          # nfd     格式小数位
             0,            # nfj     0=左对齐
             b" " * 2,     # nfill   保留
-            b" " * 8,     # niform  输入格式
-            0,            # nifl
-            0,            # nifd
+            form_b,       # niform  输入格式（与输出格式一致）
+            nfl,          # nifl
+            nfd,          # nifd
             pos,          # npos    字段偏移
-            b" " * 52,    # rest
+            rest_b,       # rest（V8: longname[32] + labeln[2] + rest[18]）
         )
         namestrs.append(rec)
         pos += width
@@ -308,15 +444,26 @@ def export_to_xpt(csv_path, xpt_path, label_map=None, version="v5") -> dict:
             raw = r[i] if i < len(r) else ""
             s = "" if raw is None else str(raw)
             if is_num:
-                if s.strip() == "":
-                    rec += b"\x5f" + b"\x00" * 7  # 缺失
+                kind = date_kinds.get(name)
+                if kind:
+                    num = _iso_to_sas_number(s, kind)
                 else:
                     try:
-                        rec += ieee_to_ibm(float(s))
+                        num = float(s) if s.strip() != "" else None
                     except (ValueError, OverflowError):
-                        rec += b"\x5f" + b"\x00" * 7
+                        num = None
+                if num is None:
+                    # 标准 SAS 缺失（. = 0x2E + 7 个 0）；0x5F 是特殊缺失 ._，SAS 端
+                    # 与普通缺失 `.` 语义不同（如 `x = .` 判定），不可混用
+                    rec += b"\x2e" + b"\x00" * 7
+                else:
+                    try:
+                        rec += ieee_to_ibm(num)
+                    except (ValueError, OverflowError):
+                        rec += b"\x2e" + b"\x00" * 7
             else:
-                b = s.encode("iso-8859-1", "replace")[:width].ljust(width, b" ")
+                b = _latin1_bytes(s, f"变量 {name} 的值", warnings,
+                                  strict_encoding)[:width].ljust(width, b" ")
                 rec += b
         obs_blob += rec
     if len(obs_blob) % 80:
@@ -329,7 +476,7 @@ def export_to_xpt(csv_path, xpt_path, label_map=None, version="v5") -> dict:
     out += b"".join(_member_headers(version, dsname))
     out += _namestr_header(len(specs), version)
     out += namestr_blob
-    out += _obs_header(version)
+    out += _obs_header(version, len(data))
     out += obs_blob
 
     with open(xpt_path, "wb") as f:
@@ -340,6 +487,8 @@ def export_to_xpt(csv_path, xpt_path, label_map=None, version="v5") -> dict:
         "variables": [s[0] for s in specs],
         "version": version,
         "dataset": dsname,
+        "date_formats": dict(date_kinds),
+        "warnings": warnings,
     }
 
 
@@ -355,19 +504,35 @@ def main(argv=None) -> int:
                     help="XPT 版本（默认 v5）")
     ap.add_argument("--labels", default=None,
                     help="变量标签 JSON 文件 {var: label}（可选，来自 ADaMIG 元数据）")
+    ap.add_argument("--no-auto-date", action="store_true",
+                    help="关闭 ADaM 日期变量（DT/DTM/TM + ISO 值）自动转 SAS 数值日期 + format")
+    ap.add_argument("--date-formats", default=None,
+                    help='显式日期格式覆盖 JSON，如 \'{"ADT":"date","ADTM":"datetime"}\'；'
+                         '值为 null 表示保持字符')
+    ap.add_argument("--strict-encoding", action="store_true",
+                    help="文本字段含非 Latin-1 字符（如中文）时拒绝导出（默认替换为 ? 并告警）")
     args = ap.parse_args(argv)
 
     label_map = None
     if args.labels:
         with open(args.labels, "r", encoding="utf-8") as f:
             label_map = json.load(f)
+    date_formats = None
+    if args.date_formats:
+        date_formats = json.loads(args.date_formats)
 
     info = export_to_xpt(args.input, args.output,
-                         label_map=label_map, version=args.version)
+                         label_map=label_map, version=args.version,
+                         date_formats=date_formats, auto_date=not args.no_auto_date,
+                         strict_encoding=args.strict_encoding)
     print(f"[完成] XPT 已写出：{args.output}")
     print(f"[统计] 版本 {info['version']} | 数据集 {info['dataset']} | "
           f"变量 {len(info['variables'])} | 行 {info['rows']}")
+    if info.get("date_formats"):
+        print(f"[日期格式] {', '.join(f'{k}={v}' for k, v in info['date_formats'].items())}")
     print(f"[变量] {', '.join(info['variables'])}")
+    for warning in info.get("warnings", []):
+        sys.stderr.write(f"[警告] {warning}\n")
     return 0
 
 

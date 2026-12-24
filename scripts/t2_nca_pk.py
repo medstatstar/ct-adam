@@ -116,6 +116,47 @@ def auc_log_segment(time, conc):
     return total
 
 
+def partial_area(time, conc, t1, t2, method="linear"):
+    """部分时间窗 [t1, t2] 内的 AUC（线性 / linlog 梯形）。
+
+    复用 auc_linear / auc_log_segment 的数值方法，对时间切片后再积分。
+    窗口边界采用「含端点、按时间升序」语义；t1/t2 超出范围时取可用区间。
+    ⚠️ 部分面积的起止点应由 SAP 指定；本函数不猜测临床窗口。
+    """
+    time = _as_float_list(time, "time")
+    conc = _as_float_list(conc, "conc")
+    if len(time) != len(conc):
+        raise ValueError("time 与 conc 长度必须一致")
+    order = sorted(range(len(time)), key=lambda i: time[i])
+    tt = [time[i] for i in order]
+    cc = [conc[i] for i in order]
+    idx = [i for i, t in enumerate(tt) if t1 <= t <= t2]
+    if len(idx) < 2:
+        return None  # 窗口内不足两点，不猜测端点插值
+    st, en = idx[0], idx[-1]
+    seg_t, seg_c = tt[st:en + 1], cc[st:en + 1]
+    fn = auc_log_segment if method == "linlog" else auc_linear
+    return round(fn(seg_t, seg_c), 6)
+
+
+def tBQL(time, blq_flags, lloq=None):
+    """末次低于定量下限的时间（time of last BQL observation）。
+
+    ⚠️ 判定口径依 ADaMIG / 实验室 SOP 核实；本函数仅按传入的 BLQ 标志取最后一个
+    True 对应的时间，不从浓度字符串猜测（禁止把 'BLQ'/'<LLOQ' 文本当数值）。
+    blq_flags: 与 time 等长的 bool 序列（来自 adpc_derive 的 BLQ 列）。
+    lloq: 仅作元数据记录，不参与计算（避免误用）。
+    """
+    time = _as_float_list(time, "time")
+    if len(time) != len(blq_flags or []):
+        return None
+    last = None
+    for t, flag in zip(time, blq_flags):
+        if bool(flag):
+            last = t
+    return last
+
+
 def _ols_slope_log(time, lconc):
     """对 (time, lconc) 做 OLS 回归，返回 (slope, intercept, r2)。"""
     n = len(time)
@@ -195,10 +236,17 @@ def lambda_z_fit(time, conc, min_points=_MIN_LAMBDA_POINTS, window=None):
 
 
 def compute_nca(time, conc, dose=None, route="IV_BOLUS", method="linear",
-                min_points=_MIN_LAMBDA_POINTS, window=None, extrap_threshold=0.20):
+                min_points=_MIN_LAMBDA_POINTS, window=None, extrap_threshold=0.20,
+                blq_flags=None, r2_threshold=None, partial_windows=None):
     """对 (time, conc) 序列做 NCA 派生，返回参数 dict。
 
     dose / route 仅用于可选的 CL 示例派生；缺失时跳过。
+    blq_flags  : 可选，与 time 等长的 BLQ bool 序列（来自 adpc_derive），用于 tBQL；
+                 不从字符串猜测（⚠️ 判定口径官方核实）。
+    r2_threshold : 可选，末端回归 R² 接受阈值（⚠️ 官方核实，默认 None=不启用）。
+    partial_windows : 可选，[(t1, t2), ...] 部分面积窗口（SAP 指定）。
+    新增参数：CMAXD（剂量归一化 Cmax）/ EXPRATE（CMAX/TMAX）/ TBQL /
+              R2_ACCEPT / PARTIAL_AUC_*，均带 verified=False 语义。
     """
     time = _as_float_list(time, "time")
     conc = _as_float_list(conc, "conc")
@@ -237,6 +285,22 @@ def compute_nca(time, conc, dose=None, route="IV_BOLUS", method="linear",
         if dose is not None and route == "IV_BOLUS":
             cl = float(dose) / aucinf_obs
 
+    # --- 新增派生参数（⚠️ 阈值/口径官方核实，不设默认值）---
+    cmaxd = round(cmax / float(dose), 6) if dose not in (None, 0) else None
+    exprate = round(cmax / tmax, 6) if tmax and tmax > 0 else None
+    tbql_val = tBQL(time, blq_flags) if blq_flags is not None else None
+    r2 = lam.get("r2")
+    r2_accept = (r2 is not None and r2_threshold is not None and r2 >= r2_threshold) \
+        if r2_threshold is not None else None
+    partials = {}
+    for w in (partial_windows or []):
+        try:
+            a, b = float(w[0]), float(w[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        v = partial_area(t, c, a, b, method=method)
+        partials[f"AUCP_{a:g}_{b:g}"] = v
+
     return {
         "CMAX": cmax,
         "TMAX": tmax,
@@ -248,6 +312,11 @@ def compute_nca(time, conc, dose=None, route="IV_BOLUS", method="linear",
         "EXTRAP_RATIO": round(extrap_ratio, 6) if extrap_ratio is not None else None,
         "CL": round(cl, 6) if cl else None,
         "EXTRAP_OK": (extrap_ratio is not None and extrap_ratio <= extrap_threshold),
+        "CMAXD": cmaxd,
+        "EXPRATE": exprate,
+        "TBQL": tbql_val,
+        "R2_ACCEPT": r2_accept,
+        "PARTIAL_AUC": partials,
         "METHOD": method,
         "LAMBDA_FIT": lam,
         "DOSE": dose,
@@ -392,11 +461,32 @@ def _case_boundary():
     return True
 
 
+def _case_extended_params():
+    print("--- case: extended params (CMAXD/EXPRATE/TBQL/partial/R2) ---------")
+    t, c = [0, 1, 2, 4], [5, 10, 2.5, 0.625]  # 峰值在 t=1（非零），EXPRATE 有定义
+    nca = compute_nca(t, c, dose=100, blq_flags=[False, False, False, True],
+                      r2_threshold=0.9, partial_windows=[(0, 2)])
+    assert _close(nca["CMAXD"], 0.1, 1e-6), nca["CMAXD"]      # 10/100
+    assert _close(nca["EXPRATE"], 10.0, 1e-6), nca["EXPRATE"]  # 10/1
+    assert nca["TBQL"] == 4.0, nca["TBQL"]
+    assert nca["R2_ACCEPT"] is True, nca["R2_ACCEPT"]
+    assert "AUCP_0_2" in nca["PARTIAL_AUC"], nca["PARTIAL_AUC"]
+    # partial_area(0,2) 线性梯形包含 t=0,1,2 三点：(0→1)7.5 + (1→2)6.25 = 13.75
+    assert _close(nca["PARTIAL_AUC"]["AUCP_0_2"], 13.75, 1e-6), nca["PARTIAL_AUC"]
+    # 无 dose / 无 blq 时新参数为 None（不猜测）
+    nca2 = compute_nca(t, c)
+    assert nca2["CMAXD"] is None and nca2["TBQL"] is None
+    assert nca2["R2_ACCEPT"] is None  # 未给阈值不启用
+    print("PASS extended_params")
+    return True
+
+
 def run_self_test():
     _case_simple()
     _case_three_point()
     _case_auto_window()
     _case_boundary()
+    _case_extended_params()
     print("ALL PASS")
     return 0
 
@@ -416,16 +506,21 @@ def _load_input(path):
         route = data.get("route", "IV_BOLUS")
         method = data.get("method", "linear")
         window = data.get("window")
+        blq_flags = data.get("blq_flags")
+        r2_threshold = data.get("r2_threshold")
+        partial_windows = data.get("partial_windows")
     else:
         raise SystemExit("--input 必须是含 time/conc 的 JSON 对象：%s" % path)
-    return compute_nca(time, conc, dose=dose, route=route, method=method, window=window)
+    return compute_nca(time, conc, dose=dose, route=route, method=method, window=window,
+                       blq_flags=blq_flags, r2_threshold=r2_threshold,
+                       partial_windows=partial_windows)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="t2_nca_pk.py",
         description="ct-adam：ADPC/ADNCA 非房室分析 PK 浓度派生（Cmax/Tmax/AUC/"
-                    "LAMBDA_Z/半衰期/AUCINF/CL）+ analysis-spec 生成（纯标准库、零联网）",
+                    "LAMBDA_Z/半衰期/AUCINF/CL）+ analysis-spec 生成（纯标准库、不联网）",
     )
     ap.add_argument("--self-test", action="store_true", help="运行内置自检案例")
     ap.add_argument("--time", help="逗号分隔时间，如 0,1,2")

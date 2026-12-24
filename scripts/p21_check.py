@@ -4,7 +4,7 @@
 p21_check.py — Pinnacle 21 ADaM 机构级规则校验引擎 + Data Fitness Score (P0-1 / P0-2)
 
 设计纪律（对齐 ct-adam SKILL.md §2/§8 与方案第五·五章）：
-- 纯标准库、零联网、确定性可复现（B 档本地涉密技能）。
+- 纯标准库、不联网、确定性可复现（B 档本地涉密技能）。
 - 规则数据来自本地静态快照 ct-adam/references/pinnacle21_validation_rules/ADaM.json
   （Pinnacle 21 Community 公开规则，由 ct-base 采集注入，随包自包含）。
 - 七类结构化检查器对 ADaM CSV 做本地判定；每条发现引用 P21 规则库的真实
@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_RULES = os.path.join(
     HERE, "..", "references", "pinnacle21_validation_rules", "ADaM.json"
 )
-# 规则快照采集日期（与 ct-base 采集日一致；刷新后由 refresh_p21_rules.py 更新）
+# 规则快照采集日期（与 ct-base 采集日一致；快照刷新由维护方在开发期执行）
 RULE_SNAPSHOT_DATE = "2026-10-14"
 RULE_SOURCE = "Pinnacle 21 Community 公开验证规则（Certara 对 CDISC 标准的实现，非标准本身）"
 
@@ -139,21 +139,60 @@ def _ds_name_from_file(fn):
 
 
 def load_datasets_dir(adam_dir):
-    """读取 adam-dir 下所有 adam_*.csv / *.csv，返回 {DS:{columns,rows}}。"""
+    """读取 adam-dir 下所有数据集，返回 {DS:{columns,rows}}。
+
+    - .csv          → csv.DictReader（零依赖）
+    - .xpt/.sas7bdat → ct-base 共享语义层 dataset_viewer（pyreadstat；缺库明确报错，
+      不静默降级）。2026-12-06 起支持，供 Web/外部端二进制直传落盘后复用同一入口。
+    """
     datasets = {}
     if not os.path.isdir(adam_dir):
         return datasets
     for fn in sorted(os.listdir(adam_dir)):
-        if not fn.lower().endswith(".csv"):
-            continue
-        ds = _ds_name_from_file(fn)
-        path = os.path.join(adam_dir, fn)
-        with open(path, encoding="utf-8-sig", newline="") as f:
-            rd = csv.DictReader(f)
-            cols = list(rd.fieldnames or [])
-            rows = [dict(r) for r in rd]
-        datasets[ds] = {"columns": cols, "rows": rows, "path": path}
+        ext = os.path.splitext(fn)[1].lower()
+        if ext == ".csv":
+            ds = _ds_name_from_file(fn)
+            path = os.path.join(adam_dir, fn)
+            with open(path, encoding="utf-8-sig", newline="") as f:
+                rd = csv.DictReader(f)
+                cols = list(rd.fieldnames or [])
+                rows = [dict(r) for r in rd]
+            datasets[ds] = {"columns": cols, "rows": rows, "path": path}
+        elif ext in (".xpt", ".v8xpt", ".sas7bdat"):
+            ds = _ds_name_from_file(fn)
+            path = os.path.join(adam_dir, fn)
+            rows, cols = _load_binary_rows(path)
+            datasets[ds] = {"columns": cols, "rows": rows, "path": path}
     return datasets
+
+
+def _load_binary_rows(path):
+    """二进制 SAS 数据集 → (rows:list[dict], columns:list[str])。
+
+    走 ct-base 共享语义层 dataset_viewer（六条语义纪律：Label/format/缺失码口径统一）；
+    缺共享件或 pyreadstat 时 fail-closed 抛 RuntimeError，不静默返回空表。
+    """
+    try:
+        import dataset_viewer as dv
+    except ImportError:
+        raise RuntimeError(
+            "二进制 SAS 数据集读取需要 ct-base 共享件 dataset_viewer.py"
+            "（应随发布注入本目录）；缺失请检查技能包完整性。")
+    try:
+        df, cols_meta, _meta = dv.load_dataset(path, user_missing=True)
+    except ImportError as exc:
+        raise RuntimeError("读取二进制 SAS 数据集需要 pyreadstat + pandas：%s" % exc)
+    columns = [c["name"] for c in cols_meta]
+    rows = []
+    for rec in df.to_dict(orient="records"):
+        clean = {}
+        for k, v in rec.items():
+            if v is None or (isinstance(v, float) and v != v):
+                clean[k] = None
+            else:
+                clean[k] = v
+        rows.append(clean)
+    return rows, columns
 
 
 # --------------------------------------------------------------------------- #

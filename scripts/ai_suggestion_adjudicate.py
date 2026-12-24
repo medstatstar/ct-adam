@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-ai_suggestion_adjudicate.py -- AI 生成建议裁决清单（ct-adam · B 档·本地·零联网）
+ai_suggestion_adjudicate.py -- AI 生成建议裁决清单（ct-adam · B 档·本地·不联网）
 
 对 ct-base §22.5 / §6.9 的 P1 落地：AI（LLM）给出的 ADaM 推导建议从「文档级确认门」
 升级为「机器可审的结构化裁决清单」，对齐 ct-sdtm term_check --adjudication-out 范式：
@@ -28,7 +28,7 @@ ai_suggestion_adjudicate.py -- AI 生成建议裁决清单（ct-adam · B 档·�
   python ai_suggestion_adjudicate.py --new suggestions.json \
       --target "ADSL.TRT01P" --suggestion "..." --basis "ADaMIG v1.1 §x"        # AI 侧产出（强制 PENDING）
 
-纯标准库、零联网。AI 严禁携带 --adjudicate 运行（约定：裁决必须来自人工会话）。
+纯标准库、不联网。AI 严禁携带 --adjudicate 运行（约定：裁决必须来自人工会话）。
 """
 import argparse
 import json
@@ -93,8 +93,11 @@ def main(argv=None):
     ap.add_argument("--validate", help="仅校验清单（CI/AI 自检用）")
     ap.add_argument("--adjudicate", action="append", default=[],
                     help="裁决（人侧专用）：ID:APPROVED|REJECTED（可多次）")
-    ap.add_argument("--note", help="裁决备注")
-    ap.add_argument("--adjudicator", help="裁决人（ALCOA+ actor，裁决时必填）")
+    ap.add_argument("--reopen", action="append", default=[],
+                    help="重开（人侧专用）：建议 ID。写 REOPENED 事件到 history 并恢复 "
+                         "decision=PENDING，历史不覆盖（append-only，§22.5）")
+    ap.add_argument("--note", help="裁决/重开备注")
+    ap.add_argument("--adjudicator", help="裁决人（ALCOA+ actor，裁决/重开时必填）")
     args = ap.parse_args(argv)
 
     path = args.new or args.list or args.validate
@@ -147,6 +150,33 @@ def main(argv=None):
             s['decidedAt'] = datetime.now().isoformat(timespec='seconds')
             s['note'] = args.note
             print(f"[裁决] {sid} → {dec}（by {args.adjudicator}）")
+        _save(path, data)
+
+    # ---- --reopen：重开已裁决建议（人侧专用，append-only 历史）----
+    if args.reopen:
+        if not args.adjudicator:
+            print("[错误] 重开须提供 --adjudicator（ALCOA+ actor）", file=sys.stderr)
+            return 2
+        by_id = {s['id']: s for s in data['suggestions'] if s.get('id')}
+        for sid in args.reopen:
+            sid = str(sid).strip()
+            if sid not in by_id:
+                print(f"[错误] 未找到 {sid}", file=sys.stderr)
+                return 2
+            s = by_id[sid]
+            hist = s.setdefault('history', [])
+            hist.append({
+                'event': 'REOPENED',
+                'fromDecision': s.get('decision'),
+                'by': args.adjudicator,
+                'at': datetime.now().isoformat(timespec='seconds'),
+                'note': args.note,
+            })
+            s['decision'] = 'PENDING'   # 恢复待裁决；历史事件完整保留
+            s['decidedBy'] = None
+            s['decidedAt'] = None
+            s['note'] = None
+            print(f"[重开] {sid} → PENDING（历史 {len(hist)} 条，by {args.adjudicator}）")
         _save(path, data)
 
     _ensure_meta(data)

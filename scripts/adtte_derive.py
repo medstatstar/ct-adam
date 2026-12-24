@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-adtte_derive.py -- ADTTE（time-to-event 分析数据集）派生辅助（本地·零联网）
+adtte_derive.py -- ADTTE（time-to-event 分析数据集）派生辅助（本地·不联网）
 
 对标参考：
   - RConsortium admiral 生态（2026-08-29  admiral-adtte）
@@ -25,7 +25,7 @@ ADTTE 关键变量**确定性派生**：
 输入：主数据集 CSV（USUBJID + STARTDT 必含）+ 可选事件表 CSV。
 PFS 模式：需要 ADRS 数据（含 PD 日期 + 末次评估日期）+ ADSL（含 EOSDT/DTHDT）。
 OS 模式：需要 ADSL（含 DTHDT/EOSDT）。
-纯标准库、零联网。
+纯标准库、不联网。
 
 用法示例：
   python adtte_derive.py --main adsl.csv --events ds.csv \

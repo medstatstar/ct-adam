@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-adpc_derive.py -- ADaM PK 浓度数据集 ADPC（NCA-ready）派生辅助（纯本地·零联网）
+adpc_derive.py -- ADaM PK 浓度数据集 ADPC（NCA-ready）派生辅助（纯本地·不联网）
 
 参考来源
 --------

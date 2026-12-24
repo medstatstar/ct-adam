@@ -12,7 +12,7 @@ rule_contract.py -- 业务规则契约验收执行器（K2，源自 PharmaSUG 20
   2) boundary_cases —— 边界验收夹具：喂最小 SDTM → 跑确定性引擎(adam_build) →
                      断言期望派生值。这是「什么算正确」的可执行定义。
 
-纯标准库 + PyYAML；零联网、零外部依赖（与 ct-adam B 档红线一致）。
+纯标准库 + PyYAML；不联网、零外部依赖（与 ct-adam B 档红线一致）。
 
 用法：
   # 跑内置边界验收套件（默认）
@@ -253,13 +253,12 @@ def run_study_verify(contract, adam_dir):
               'adam_dir': adam_dir, 'generated_at': datetime.date.today().isoformat(),
               'datasets': {}}
     any_err = False
+    import dataset_viewer as dv
     for ds, block in ds_blocks.items():
-        path = os.path.join(adam_dir, f"adam_{ds.lower()}.csv")
-        if not os.path.exists(path):
+        path = dv.resolve_input_file(adam_dir, f"adam_{ds.lower()}")
+        if not path:
             continue
-        with open(path, 'r', encoding='utf-8-sig') as f:
-            import csv
-            rows = list(csv.DictReader(f))
+        rows = dv.load_rows(path)
         res = [evaluate_rule(rows, r) for r in block.get('rules', [])]
         report['datasets'][ds] = {'rules_checked': len(res), 'rule_results': res}
         if any(not r['ok'] and r['severity'] == 'error' for r in res):

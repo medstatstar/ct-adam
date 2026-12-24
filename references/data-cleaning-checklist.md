@@ -2,8 +2,8 @@
 
 > 中文摘要：面向 FDA/EMA 递交的临床数据清洗规范——缺失值处理策略、异常值检测阈值、日期与单位标准化、CDISC 合规检查清单与可追溯性要求。
 >
-> **Adapted from**: `clinical-data-cleaner` — AIPOCH, MIT License
-> **Source**: https://github.com/aipoch/medical-research-skills
+> **Adapted from**: `clinical-data-cleaner` — 同类开源工具, MIT License
+> **Source**: 
 > **Migrated**: 2026-08-04 (into ct-adam)
 
 ---
@@ -172,7 +172,7 @@ eligibility or safety findings. Route them to ct-datacheck, not to imputation.
 ## 6. Post-Cleaning Validation Gate
 
 - [ ] **CRITICAL** — Cleaned datasets validated against the CDISC SDTM IG (v3.2 / v3.4 as
-      declared) with a conformance tool (e.g. Pinnacle 21). Zero errors; warnings justified.
+      declared) with a conformance tool (e.g. 主流校验工具). Zero errors; warnings justified.
 - [ ] Row and subject counts reconciled before vs. after, with all deltas explained.
 - [ ] Every cleaning action present in the audit trail with a rationale.
 - [ ] Summary statistics for key variables reviewed against protocol-expected ranges.

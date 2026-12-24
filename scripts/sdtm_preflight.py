@@ -4,8 +4,9 @@
 sdtm_preflight.py — SDTM 输入侧预检 (P1-2 / I-3 输入断言门控)
 
 设计纪律（对齐 ct-adam SKILL.md §2/§8 与方案 5.4）：
-- 纯标准库、零联网、确定性可复现（B 档本地涉密技能）。
-- SDTM 是 ct-adam 的输入；输入质量问题（缺 sdtm_dm.csv、--SEQ 重复、日期格式非法、
+- 纯标准库、不联网、确定性可复现（B 档本地涉密技能）；CSV 输入零依赖，
+  二进制输入（.xpt/.sas7bdat）走家族共享 dataset_viewer（pandas/pyreadstat）。
+- SDTM 是 ct-adam 的输入；输入质量问题（缺 sdtm_dm、--SEQ 重复、日期格式非法、
   必需变量空值）目前只在推导后期混乱暴露。本预检器在 adam_build 启动前先检后推，
   收敛 L3 自检门控的输入断言一半。
 - 规则数据来自本地静态快照 ct-adam/references/pinnacle21_validation_rules/SDTM.json
@@ -101,18 +102,20 @@ def _is_blank(v):
 
 
 def load_sdtm_dir(sdtm_dir):
-    """读取 sdtm-dir 下所有 sdtm_*.csv，返回 {DOMAIN: {columns, rows}}。"""
+    """读取 sdtm-dir 下所有 sdtm_* 数据集（.csv/.xpt/.sas7bdat），返回 {DOMAIN: {columns, rows}}。
+
+    统一走家族共享 dataset_viewer.list_input_files / load_rows（CSV 分支零依赖，
+    二进制分支走 pyreadstat 与家族编码 / 日期 format 口径），杜绝各脚本自建分叉。
+    """
     out = {}
     if not os.path.isdir(sdtm_dir):
         return out
-    for fn in sorted(os.listdir(sdtm_dir)):
-        if not fn.lower().endswith(".csv") or not fn.lower().startswith("sdtm_"):
-            continue
-        dom = fn[len("sdtm_"):-4].upper()
-        with open(os.path.join(sdtm_dir, fn), encoding="utf-8-sig", newline="") as f:
-            rd = csv.DictReader(f)
-            cols = list(rd.fieldnames or [])
-            rows = [dict(r) for r in rd]
+    import dataset_viewer as dv
+    for dom, path in dv.list_input_files(sdtm_dir, "sdtm_").items():
+        rows = dv.load_rows(path)
+        cols = list(rows[0].keys()) if rows else [
+            c["name"] for c in dv.inspect_dataset(path).get("columns", [])
+        ]
         out[dom] = {"columns": cols, "rows": rows}
     return out
 
@@ -122,7 +125,8 @@ def check_missing_source(datasets):
     if "DM" not in datasets:
         findings.append({
             "category": "missing-source", "dataset": "DM", "variable": None,
-            "message": "缺少 sdtm_dm.csv（DM 是 SDTM 必需核心域，缺则无法推导 ADSL）。",
+            "message": "缺少 sdtm_dm 数据集（.csv/.txt/.xpt/.v8xpt/.sas7bdat；"
+                       "DM 是 SDTM 必需核心域，缺则无法推导 ADSL）。",
             "examples": [],
         })
     return findings
@@ -282,7 +286,8 @@ def render_markdown(findings, coverage, meta):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="SDTM 输入侧预检 (P1-2)")
-    ap.add_argument("--sdtm", required=True, help="SDTM CSV 目录（含 sdtm_dm.csv 等）")
+    ap.add_argument("--sdtm", required=True,
+                    help="SDTM 目录（含 sdtm_dm 等，支持 .csv/.txt/.xpt/.v8xpt/.sas7bdat；同名多格式 CSV 优先）")
     ap.add_argument("--market", default="all", choices=["fda", "pmda", "nmpa", "all"])
     ap.add_argument("--rules", default=DEFAULT_RULES)
     ap.add_argument("--out", default=None, help="输出路径；.md 结尾输出 Markdown，否则 JSON")
@@ -290,7 +295,8 @@ def main(argv=None):
 
     datasets = load_sdtm_dir(args.sdtm)
     if not datasets:
-        sys.stderr.write(f"[preflight] 警告：{args.sdtm} 未读取到任何 sdtm_*.csv\n")
+        sys.stderr.write(f"[preflight] 警告：{args.sdtm} 未读取到任何 sdtm_* 数据集"
+                         f"（.csv/.txt/.xpt/.v8xpt/.sas7bdat）\n")
     rules = load_rules(args.rules)
     findings, coverage = run_checks(datasets, rules, args.market)
     by_sev = Counter(f["severity"] for f in findings)

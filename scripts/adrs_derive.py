@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-adrs_derive.py -- ADRS（肿瘤应答分析数据集）派生辅助（本地·零联网）
+adrs_derive.py -- ADRS（肿瘤应答分析数据集）派生辅助（本地·不联网）
 
 对标参考（2026-09-29 增量）：RConsortium/pharma-skills 新增 `admiral-adrs`
 ——以 {admiral}+{admiralonco} 由 SDTM RS 派生 ADRS（RECIST 1.1 总体应答 /
@@ -270,7 +270,7 @@ def derive(rs_path, out_path, summary_path=None, confirm_weeks=4,
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="ADRS 肿瘤应答派生（RECIST 1.1，本地零联网）")
+    ap = argparse.ArgumentParser(description="ADRS 肿瘤应答派生（RECIST 1.1，本地不联网）")
     ap.add_argument("--rs", required=True, help="输入 SDTM RS 长表 CSV")
     ap.add_argument("--out", required=True, help="输出 ADRS 宽表 CSV")
     ap.add_argument("--summary", help="输出 JSON 摘要路径（可选）")
