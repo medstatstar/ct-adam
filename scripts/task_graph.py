@@ -4,7 +4,7 @@
 
 设计来源：Phoenix WorkflowPathGenerator/WorkflowExecutor（仅借鉴模式，不照抄代码）。
 核心思想：依赖由 produces/consumes 自动推导，而非人工编排步骤顺序。
-零依赖、不联网。
+零依赖、零联网。
 
 节点格式：
 {

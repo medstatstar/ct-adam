@@ -7,7 +7,7 @@
   * Phoenix ServiceManager.loadServices：按 日志→配置→认证→许可→数据服务 分层加载，
     任一层失败即关闸，后续层不再加载（避免半成品）。
 
-零依赖、不联网。可选与 S1 CheckResult 集成（同目录存在 check_result.py 时自动启用）。
+零依赖、零联网。可选与 S1 CheckResult 集成（同目录存在 check_result.py 时自动启用）。
 
 状态集合（对齐方案 §0.1 S4）：
     uninitialized -> ready -> running -> succeeded

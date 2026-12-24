@@ -105,3 +105,6 @@ _backup_*/
 .venv-core/
 .pytest_cache/
 pytest-cache-files-*/
+
+# ── 内部规范文档（ct-base 单一真源，含内部平台名，不随技能包发布）──
+references/language_policy.md

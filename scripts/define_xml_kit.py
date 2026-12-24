@@ -28,7 +28,7 @@ summary 覆盖（逐域，不依赖提供方即可定制）：
     type, origin)}——ItemDef 级标签 / 角色 / 类型 / Origin 覆盖
 meta 覆盖（文件级）：originator / study_description / mdv_name / file_oid_prefix。
 
-纯本地、不联网、仅标准库。License：MIT（继承 ct-base）。
+纯本地、零联网、仅标准库。License：MIT（继承 ct-base）。
 """
 import os
 

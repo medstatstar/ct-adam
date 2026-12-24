@@ -4,7 +4,7 @@
 
 设计来源：Phoenix ExecutionResult/ValidationResult 三态模型（仅借鉴模式，不照抄代码）。
 契约对齐：ct-base/references/gate_semantics.md 的 PASS/REVIEW/BLOCK/STALE。
-依赖：仅 Python 标准库。不联网、零保密数据外传。
+依赖：仅 Python 标准库。零联网、零保密数据外传。
 
 使用：
     r = CheckResult.ok()

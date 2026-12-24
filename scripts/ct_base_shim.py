@@ -8,7 +8,7 @@
 
 本 shim 只做重导出，不复制实现；真源始终是同目录的 check_result.py /
 task_graph.py / derivation_base.py / skill_state.py（由 ct-base 单一真源注入）。
-零依赖、不联网。
+零依赖、零联网。
 """
 from __future__ import annotations
 
