@@ -108,3 +108,12 @@ pytest-cache-files-*/
 
 # ── 内部规范文档（ct-base 单一真源，含内部平台名，不随技能包发布）──
 references/language_policy.md
+
+# 2026-12-26: 派生图标冗余 + §37.2 内部方法论/逆向/竞品文档不随技能包发布
+assets/icon_4x.png
+assets/icon_8x.png
+references/cdisc2026_ai_challenge.md
+references/p21_validator_reverse_engineering.md
+references/rea_reverse_engineering_methodology.md
+references/paper_evaluations.md
+references/paper_eval_template.md
