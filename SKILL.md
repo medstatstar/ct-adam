@@ -472,6 +472,14 @@ python scripts/qc_independence_guard.py --input qc_plan.json
 ```
 <!-- /auto-improve:IMP-1216-03-doc -->
 
+<!-- auto-improve:IMP-1225-02-doc -->
+### 规格验证→代码生成→代码整编三阶段治理（scripts/adam_spec_three_stage_gate.py）
+
+把 ADaM 规格到 SAS 代码的 AI 生成拆为三阶段并强制顺序：先规格校验（字段/类型/派生逻辑完整性、歧义清零）并人工确认，再逐变量生成并回写 Excel，最后整编（去重、风格统一、SAS 风格日志）。要求具备 JSON-safe 解析 + fallback、自适应分块防截断、限速与 Excel 回写等控制项；规格未批准或歧义未闭合前禁止进入生成阶段。依据 PharmaSUG 2026 AI-125（验证与生成解耦）。
+
+运行自测：`python scripts/adam_spec_three_stage_gate.py --self-test`
+<!-- /auto-improve:IMP-1225-02-doc -->
+
 ## 迁移契约（薄挂钩 · 接 ct-sas2r）
 
 - 本技能接受 **SAS 来源输入**（`.sas7bdat` / `.xpt` / PROC / `%macro` / `PROC FORMAT CNTOUT` 等）时，其「SAS 来源形态 → R 等价输出」的**等价层、验证与隐式规则恢复**统一交由枢纽 **ct-sas2r** 处理，本技能不重复实现 SAS→R 翻译。
